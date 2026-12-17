@@ -311,6 +311,14 @@
       });
     }
 
+    function exactSynonymAliasMatch(document, query) {
+      const normalizedQuery = ` ${normalize(query)} `;
+      return document.aliases.some((entry) => {
+        const alias = normalize(entry.alias);
+        return alias && normalizedQuery.includes(` ${alias} `);
+      });
+    }
+
     function expandQueryTerms(query) {
       const normalizedQuery = normalize(query);
       let terms = tokenize(query);
@@ -422,6 +430,7 @@
             matched.reduce((sum, item) => sum + item.value, 0) +
             (isAndMatch ? 40 : 0) +
             (rawQuery && normalize(document.record.libelle).includes(normalize(rawQuery)) ? 80 : 0) +
+            (exactSynonymAliasMatch(document, rawQuery) ? 1200 : 0) +
             (matchesSynonymAlias(document, rawQuery) ? 160 : 0);
           const canonicalHighlights = document.canonicalTokens.filter((token) =>
             document.fields.label.includes(token) && queryTerms.some((term) => tokenMatch(term, document.fields.synonym) > 0)
