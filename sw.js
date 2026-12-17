@@ -1,12 +1,13 @@
-const CACHE = "natinf-express-v1";
+const CACHE = "natinf-express-v2";
 const APP_SHELL = [
-  "./",
-  "./index.html",
-  "./manifest.webmanifest",
-  "./icon.svg",
-  "./icon-180.png",
-  "./icon-192.png",
-  "./icon-512.png"
+  "/",
+  "/index.html",
+  "/manifest.webmanifest",
+  "/icon.svg",
+  "/apple-touch-icon.png",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/icon-maskable-512.png"
 ];
 
 self.addEventListener("install", (event) => {
@@ -15,20 +16,25 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((key) => key.startsWith("natinf-express-") && key !== CACHE).map((key) => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
+  if (new URL(request.url).pathname.startsWith("/api/")) return;
   if (request.mode === "navigate") {
     event.respondWith((async () => {
       try {
         const response = await fetch(request);
-        await (await caches.open(CACHE)).put("./index.html", response.clone());
+        await (await caches.open(CACHE)).put("/index.html", response.clone());
         return response;
       } catch (error) {
-        const cached = await caches.match("./index.html");
+        const cached = await caches.match("/index.html");
         if (cached) return cached;
         throw error;
       }

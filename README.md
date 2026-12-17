@@ -33,6 +33,6 @@ GitHub Pages peut toujours servir l'application statique : dans les paramètres 
 - **iPhone/iPad :** ouvrez le site dans Safari, touchez **Partager**, puis **Sur l'écran d'accueil**.
 - **Android :** ouvrez le site dans Chrome et choisissez **Installer l'application** ou **Ajouter à l'écran d'accueil**.
 
-L'installation nécessite le site publié en HTTPS. Après une première visite, l'interface et l'échantillon embarqué restent accessibles hors ligne; les recherches en direct nécessitent une connexion.
+L'installation nécessite le site publié en HTTPS. Les fichiers PWA (`manifest.webmanifest`, `sw.js` et les icônes PNG) sont servis depuis la racine du site, ce qui convient à ce projet HTML statique sur Vercel. Après une première visite, l'interface et l'échantillon embarqué restent accessibles hors ligne; les recherches en direct nécessitent une connexion.
 
 Les données locales sont un échantillon indicatif et ne remplacent pas la consultation des textes officiels. La description des faits utilise Gemini et NATINFo pour retrouver et classer des fiches candidates.

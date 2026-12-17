@@ -6,12 +6,12 @@
   <meta name="theme-color" content="#020617">
   <meta name="description" content="Recherche mobile d'infractions NATINF, avec accès aux favoris et à un échantillon hors ligne.">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="NATINF Express">
   <title>NATINF Express</title>
-  <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="./icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <style>
     :root { color-scheme: dark; --bg:#020617; --panel:#0f172a; --text:#f1f5f9; --muted:#94a3b8; --line:#1e293b; --blue:#2563eb; --chip:#172554; }
     :root.light { color-scheme:light; --bg:#f8fafc; --panel:#fff; --text:#0f172a; --muted:#64748b; --line:#e2e8f0; --blue:#2563eb; --chip:#eff6ff; }
@@ -362,7 +362,7 @@
     });
     render();
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch((error) => console.warn("Service worker indisponible.", error)));
+      window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js", {scope: "/"}).catch((error) => console.warn("Service worker indisponible.", error)));
     }
   </script>
 </body>
