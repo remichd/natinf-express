@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#020617">
-  <meta name="description" content="Recherche mobile d'infractions NATINF, avec accès aux favoris et à un échantillon hors ligne.">
+  <meta name="description" content="Recherche locale d'infractions NATINF, avec accès aux favoris et aux données hors ligne.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="NATINF Express">
@@ -13,53 +13,60 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <style>
-    :root { color-scheme: dark; --bg:#020617; --panel:#0f172a; --text:#f1f5f9; --muted:#94a3b8; --line:#1e293b; --blue:#2563eb; --chip:#172554; }
+    :root { color-scheme:dark; --bg:#020617; --panel:#0f172a; --text:#f1f5f9; --muted:#94a3b8; --line:#1e293b; --blue:#2563eb; --chip:#172554; }
     :root.light { color-scheme:light; --bg:#f8fafc; --panel:#fff; --text:#0f172a; --muted:#64748b; --line:#e2e8f0; --blue:#2563eb; --chip:#eff6ff; }
     * { box-sizing:border-box; }
     body { margin:0; min-height:100vh; padding:0 16px calc(24px + env(safe-area-inset-bottom)); background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; transition:background .2s,color .2s; }
-    button,input { font:inherit; }
+    button,input,textarea,select { font:inherit; }
     button { color:inherit; cursor:pointer; }
     .app { max-width:760px; margin:auto; }
     header { position:sticky; top:0; z-index:2; margin:0 -16px 18px; padding:calc(10px + env(safe-area-inset-top)) 16px 12px; background:color-mix(in srgb,var(--bg) 92%,transparent); backdrop-filter:blur(14px); border-bottom:1px solid var(--line); }
-    .top,.brand,.actions,.tabs,.card-top,.card-meta,.card-actions,.row { display:flex; align-items:center; }
+    .top,.brand,.actions,.tabs,.card-top,.card-meta,.row { display:flex; align-items:center; }
     .top,.card-top { justify-content:space-between; gap:10px; }
     .brand { min-width:0; gap:10px; }
     .logo { display:grid; place-items:center; width:42px; height:42px; flex:none; border-radius:14px; color:white; background:var(--blue); font-size:22px; }
     h1 { margin:0; font-size:17px; line-height:1.15; }
     .subtitle { margin:4px 0 0; color:var(--muted); font-size:12px; }
     .actions { gap:6px; }
-    .icon-button,.tab,.category-select,.primary { border:1px solid var(--line); background:var(--panel); border-radius:12px; }
+    .icon-button,.tab,.filter-select,.primary { border:1px solid var(--line); background:var(--panel); border-radius:12px; }
     .icon-button { min-width:42px; height:42px; font-size:18px; }
     .tabs { gap:5px; margin-top:12px; padding:4px; background:var(--panel); border:1px solid var(--line); border-radius:15px; }
     .tab { flex:1; padding:8px 5px; border-color:transparent; color:var(--muted); font-size:12px; font-weight:650; }
     .tab.active { background:var(--bg); color:var(--text); border-color:var(--line); }
-    .search { position:relative; margin-bottom:14px; }
+    .filter-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:0 0 12px; }
+    .filter-field { display:grid; gap:5px; color:var(--muted); font-size:12px; }
+    .filter-select { width:100%; min-height:42px; padding:8px 10px; color:var(--text); }
+    .search { position:relative; margin-bottom:12px; }
     input[type=search],.facts-input { width:100%; min-height:50px; padding:12px 14px; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:16px; outline:none; }
     .facts-input { min-height:110px; resize:vertical; }
-    input:focus,.facts-input:focus { border-color:#3b82f6; box-shadow:0 0 0 3px #2563eb30; }
+    input:focus,.facts-input:focus,.filter-select:focus { border-color:#3b82f6; box-shadow:0 0 0 3px #2563eb30; }
     .clear { position:absolute; right:8px; top:6px; width:38px; height:38px; border:0; background:transparent; color:var(--muted); font-size:20px; }
-    .category-filter { display:grid; gap:5px; margin:-4px 0 14px; }
-    .category-select { width:100%; min-height:44px; padding:9px 12px; color:var(--text); font:inherit; }
-    .notice { width:fit-content; max-width:100%; margin:12px auto; padding:10px 14px; color:var(--muted); background:var(--panel); border:1px solid var(--line); border-radius:13px; text-align:center; font-size:12px; }
-    .notice[role="alert"] { color:var(--text); background:color-mix(in srgb,#ef4444 8%,var(--panel)); border-color:color-mix(in srgb,#ef4444 38%,var(--line)); }
-    .results-bar { display:flex; justify-content:space-between; align-items:center; margin:6px 2px 10px; color:var(--muted); font-size:12px; }
+    .notice { width:fit-content; max-width:100%; margin:12px auto; padding:9px 13px; color:var(--muted); text-align:center; font-size:12px; }
+    .history { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
+    .history button,.suggestion,.history-button { padding:5px 9px; color:var(--muted); background:var(--panel); border:1px solid var(--line); border-radius:10px; font-size:11px; }
+    .circumstance-filter { margin:8px 0 14px; padding:9px 11px; background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+    .circumstance-filter summary { color:var(--muted); font-size:12px; cursor:pointer; }
+    .circumstance-options { display:grid; gap:7px; margin-top:9px; }
+    .circumstance-option { display:flex; align-items:flex-start; gap:8px; color:var(--text); font-size:12px; }
+    .circumstance-option input { margin-top:3px; accent-color:var(--blue); }
+    .results-bar { display:flex; justify-content:space-between; align-items:center; margin:8px 2px 10px; color:var(--muted); font-size:12px; }
     .results { display:grid; gap:10px; }
     .card,.empty,.install-content { padding:15px; background:var(--panel); border:1px solid var(--line); border-radius:17px; }
     .code { padding:4px 8px; color:white; background:var(--blue); border-radius:8px; font-size:12px; font-weight:800; }
     .nature { margin-left:6px; padding:3px 7px; color:#fbbf24; background:#78350f44; border-radius:7px; font-size:11px; font-weight:700; }
     .favorite { border:0; background:none; color:#f59e0b; font-size:23px; }
     .card h2 { margin:9px 0 0; font-size:14px; line-height:1.45; }
-    .justification { margin:9px 0 0; padding:9px; color:var(--muted); background:var(--chip); border-radius:10px; font-size:12px; }
-    .card-meta { flex-wrap:wrap; gap:7px; margin-top:10px; color:var(--muted); font-size:12px; }
+    .matched-terms,.legal-details,.aggravation-note { margin:9px 0 0; padding:9px; color:var(--muted); background:var(--chip); border-radius:10px; font-size:12px; }
+    .legal-details p { margin:3px 0; }
+    .legal-details strong { color:var(--text); }
+    .card-meta { flex-wrap:wrap; gap:7px; margin-top:9px; color:var(--muted); font-size:12px; }
     .legal { padding:3px 6px; color:var(--text); background:color-mix(in srgb,var(--line) 75%,transparent); border-radius:6px; font-family:ui-monospace,monospace; }
     .circumstance-picker { margin-top:12px; border-top:1px solid var(--line); padding-top:10px; }
     .circumstance-picker summary { color:var(--muted); font-size:12px; font-weight:650; cursor:pointer; }
     .circumstance-list { display:grid; gap:8px; margin:10px 0; }
-    .circumstance-option { display:flex; align-items:flex-start; gap:8px; color:var(--text); font-size:12px; }
-    .circumstance-option input { margin-top:3px; accent-color:var(--blue); }
-    .circumstance-note { margin:8px 0; color:var(--muted); font-size:11px; }
-    .circumstance-submit { width:100%; min-height:40px; padding:8px 10px; border:1px solid var(--blue); border-radius:10px; color:white; background:var(--blue); font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
-    .circumstance-submit:disabled { opacity:.65; cursor:wait; }
+    .circumstance-submit { display:none; }
+    mark { padding:0 1px; color:var(--text); background:#2563eb55; border-radius:3px; }
+    .suggestions { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
     .empty { padding:28px 14px; color:var(--muted); text-align:center; font-size:13px; }
     .hidden { display:none !important; }
     .modal { position:fixed; inset:0; z-index:5; display:grid; align-items:end; padding:16px; background:#020617aa; }
@@ -68,7 +75,7 @@
     .install-content p,.install-content li { color:var(--muted); font-size:13px; }
     .install-content ol { padding-left:22px; }
     .primary { width:100%; padding:11px; margin-top:8px; color:#fff; background:var(--blue); border-color:var(--blue); font-weight:700; }
-    @media(min-width:600px) { body { padding-top:20px; } header { top:0; } .modal { align-items:center; } }
+    @media(min-width:600px) { body { padding-top:20px; } .modal { align-items:center; } }
     @media(max-width:370px) { .icon-button { min-width:37px; } .tabs { gap:2px; } .tab { font-size:11px; } }
   </style>
 </head>
@@ -78,7 +85,7 @@
       <div class="top">
         <div class="brand">
           <div class="logo" aria-hidden="true">✓</div>
-          <div><h1>NATINF Express</h1><p class="subtitle">Recherche d'infractions · <span id="source">échantillon hors ligne</span></p></div>
+          <div><h1>NATINF Express</h1><p class="subtitle">Recherche locale · <span id="source">index hors ligne</span></p></div>
         </div>
         <div class="actions">
           <button class="icon-button" id="favorites-toggle" type="button" aria-label="Afficher les favoris" title="Favoris">☆</button>
@@ -91,34 +98,52 @@
         <button class="tab" data-tab="describe" type="button">Décrire les faits</button>
       </nav>
     </header>
-    <p id="offline-notice" class="notice hidden" role="status">La recherche NATINFo en direct est indisponible. Les résultats sont limités à l'échantillon local; vérifiez les textes officiels.</p>
-    <section id="keyword-panel">
-      <div class="search">
-        <input id="query" type="search" autocomplete="off" placeholder="Ex. feu rouge, téléphone, 7534…">
-        <button id="clear" class="clear hidden" type="button" aria-label="Effacer la recherche">×</button>
-      </div>
-      <label class="category-filter subtitle" for="category-filter">
-        Filtrer par catégorie
-        <select id="category-filter" class="category-select">
-          <option value="">Toutes les catégories</option>
+    <section class="filter-grid" aria-label="Filtres combinables">
+      <label id="category-filter-field" class="filter-field" for="category-filter">Catégorie
+        <select id="category-filter" class="filter-select"><option value="">Toutes les catégories</option></select>
+      </label>
+      <label class="filter-field" for="nature-filter">Nature
+        <select id="nature-filter" class="filter-select">
+          <option value="">Toutes les natures</option>
+          <option value="crime">Crime</option>
+          <option value="delit">Délit</option>
+          <option value="contravention-1">Contravention de 1re classe</option>
+          <option value="contravention-2">Contravention de 2e classe</option>
+          <option value="contravention-3">Contravention de 3e classe</option>
+          <option value="contravention-4">Contravention de 4e classe</option>
+          <option value="contravention-5">Contravention de 5e classe</option>
         </select>
       </label>
     </section>
+    <details id="circumstance-filter" class="circumstance-filter">
+      <summary>Orienter par circonstances aggravantes</summary>
+      <div id="circumstance-filters" class="circumstance-options"></div>
+    </details>
+    <section id="keyword-panel">
+      <div class="search">
+        <input id="query" type="search" autocomplete="off" placeholder="Mots-clés, NATINF ou article (ex. R.412-6-1)">
+        <button id="clear" class="clear hidden" type="button" aria-label="Effacer la recherche">×</button>
+      </div>
+    </section>
     <section id="describe-panel" class="hidden">
       <label class="subtitle" for="facts">Décris les faits, sans données personnelles inutiles</label>
-      <textarea id="facts" class="facts-input" rows="4" maxlength="2000" placeholder="Ex. Un conducteur grille un feu rouge en tenant son téléphone."></textarea>
-      <button id="analyze" class="primary" type="button">Analyser avec l'IA</button>
-      <p class="notice">La description est envoyée à Gemini, avec Mistral en relais si Gemini est indisponible, puis les résultats sont recherchés dans NATINFo. Les pistes sont indicatives : vérifie les textes officiels.</p>
-      <button id="ai-search" class="primary hidden" type="button">Recherche IA</button>
-      <p id="ai-search-offline" class="subtitle hidden" role="status">La recherche IA de secours nécessite une connexion Internet.</p>
-      <p class="subtitle">La recherche IA de secours accepte 500 caractères maximum et transmet la description et une sélection de l'échantillon local à Mistral.</p>
-      <p id="describe-message" class="subtitle" role="status"></p>
-      <p id="describe-error" class="notice hidden" role="alert"></p>
+      <textarea id="facts" class="facts-input" rows="4" maxlength="2000" placeholder="Ex. Un conducteur utilise son téléphone en conduisant."></textarea>
+      <p class="subtitle">Recherche locale instantanée, sans envoi de tes faits.</p>
     </section>
-    <div class="results-bar"><span><strong id="count">0</strong> résultat(s) <span id="filter-label"></span></span><button id="reset" class="hidden" type="button">Réinitialiser</button></div>
+    <div id="search-history" class="history" aria-label="Recherches récentes"></div>
+    <div class="results-bar">
+      <span><strong id="count">0</strong> résultat(s) <span id="filter-label"></span></span>
+      <div>
+        <button id="favorites-toggle-results" class="history-button" type="button">Favoris</button>
+        <button id="reset" class="history-button hidden" type="button">Réinitialiser</button>
+      </div>
+    </div>
     <p id="results-message" class="subtitle" role="status"></p>
+    <div id="search-suggestions" class="suggestions" aria-live="polite"></div>
+    <p id="startup-status" class="subtitle" role="status">Chargement du catalogue NATINF officiel…</p>
     <main id="results" class="results" aria-live="polite"></main>
-    <p id="ai-disclaimer" class="subtitle hidden" role="note">Suggestion générée par IA, à vérifier dans la source officielle. Ne constitue pas un avis juridique.</p>
+    <p id="startup-error" class="empty hidden" role="alert"></p>
+    <p class="notice" role="note">Outil d'aide, à vérifier dans la source officielle.<br>Données : ministère de la Justice (data.gouv.fr), Licence Ouverte 2.0</p>
   </div>
   <div id="install-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="install-title">
     <div class="install-content">
@@ -130,457 +155,8 @@
       <button id="share-button" class="primary" type="button">Partager / copier le lien</button>
     </div>
   </div>
-  <script src="/natinf-data.js"></script>
-  <script>
-    "use strict";
-    const API = "/api/natinfo/search";
-    const DATA = window.NATINF_DATA;
-    const CATEGORIES = [
-      ["Circulation routière","circulation",["circulation","routier","routière","conduite","vitesse","permis","feu rouge","sens interdit","ceinture"]],
-      ["Stupéfiants","stupéfiants",["stupéfiant","cannabis","drogue","stupéfiants"]],
-      ["Alcoolémie","alcool",["alcool","alcoolémie","ivresse"]],
-      ["Violences","violences",["violence","violences","agression","coups","blessure","rixe"]],
-      ["Vol / Atteinte aux biens","vol",["vol","voler","dégradation","destruction","recel","escroquerie","fraude"]],
-      ["Stationnement","stationnement",["stationnement","stationner","stationné","stationnée","parking"]],
-      ["Armes","arme",["arme","armes","arme blanche"]],
-      ["Outrage / Rébellion","outrage",["outrage","rébellion","rebellion","obtempérer"]],
-      ["Bruit / Nuisances","tapage",["tapage","bruit","nuisance sonore"]]
-    ];
-    const $ = (id) => document.getElementById(id);
-    const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
-    let results = DATA;
-    let selectedCategory = "";
-    let favoritesOnly = false;
-    let aiSearchActive = false;
-    let aiSearchLoading = false;
-    let activeTab = "keywords";
-    let requestId = 0;
-    let debounce;
-    let deferredInstall;
-    let favorites = [];
-    try { favorites = JSON.parse(localStorage.getItem("natinf-express-favorites") || "[]"); } catch (error) { console.warn("Favoris illisibles", error); }
-    if (!Array.isArray(favorites)) favorites = [];
-    const favoriteSet = () => new Set(favorites.map((item) => String(item.natinf)));
-    const norm = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    const localSearch = (query) => {
-      const words = norm(query).trim().split(/\s+/).filter(Boolean);
-      return DATA.filter((item) => words.every((word) => norm(Object.values(item).join(" ")).includes(word)));
-    };
-    function getPotentialCircumstances(item) {
-      const nature = norm(item.nature).trim();
-      if (!/^(delit|crime|d)$/.test(nature)) return [];
-      const title = norm(item.libelle);
-      if (/\bvol\b/.test(title)) {
-        return [
-          "Par effraction",
-          "En réunion (plusieurs auteurs)",
-          "Dans un local d'habitation",
-          "Avec une arme",
-          "Avec violences ou menaces",
-          "En bande organisée",
-          "Au préjudice d'une personne vulnérable"
-        ];
-      }
-      if (/violence|meurtre|homicide|agression/.test(title)) {
-        return [
-          "Avec une arme",
-          "En réunion (plusieurs auteurs)",
-          "Sur un mineur",
-          "Sur une personne vulnérable",
-          "Sur un conjoint ou partenaire",
-          "Sur un ascendant",
-          "Sur une personne dépositaire de l'autorité publique",
-          "Avec préméditation"
-        ];
-      }
-      return [
-        "Par effraction",
-        "En réunion (plusieurs auteurs)",
-        "Dans un local d'habitation",
-        "Avec une arme",
-        "Avec violences ou menaces",
-        "En bande organisée",
-        "Sur un mineur ou une personne vulnérable",
-        "Sur un conjoint ou partenaire",
-        "Avec préméditation"
-      ];
-    }
-    function matchesSelectedCategory(item) {
-      if (!selectedCategory) return true;
-      const category = CATEGORIES.find(([label]) => label === selectedCategory);
-      if (!category) return true;
-      const [label, , terms] = category;
-      const assignedCategories = norm(item.categorie).split(/\s*[·,]\s*/);
-      if (assignedCategories.some((value) => value === norm(label))) return true;
-      const searchableText = norm([item.categorie, item.libelle, item.nature].join(" "));
-      return terms.some((term) => searchableText.includes(norm(term)));
-    }
-    function normalizeApiItem(row) {
-      return {
-        natinf: row.numero_natinf || row.numero || row.num_natinf || row.natinf || row.code || row.id || "N/A",
-        libelle: row.qualification_infraction || row.libelle || row.qualification || row.titre || row.designation || "Qualification non renseignée",
-        nature: row.nature_infraction || row.nature_code || row.nature || row.classe || row.type || "Infraction",
-        categorie: Array.isArray(row.categories) ? row.categories.map((category) => typeof category === "string" ? category : category.label || category.nom || category.name || "").filter(Boolean).join(" · ") : row.categorie || row.theme || "",
-        texte: [row.definie_par || row.texte_definissant || "", row.reprimee_par || row.texte_reprimant || ""].filter(Boolean).join(" · ") || row.texte || row.article || "",
-        points: row.points || 0,
-        justification: row.justification || row.reason || ""
-      };
-    }
-    function render() {
-      const displayed = favoritesOnly ? favorites : results;
-      $("count").textContent = displayed.length;
-      $("filter-label").textContent = favoritesOnly ? " · Favoris" : selectedCategory ? ` · ${selectedCategory}` : "";
-      $("reset").classList.toggle("hidden", !favoritesOnly && !selectedCategory && !$("query").value && !$("facts").value);
-      $("ai-disclaimer").classList.toggle("hidden", !aiSearchActive);
-      $("results").innerHTML = displayed.length ? displayed.map((item) => {
-        const code = String(item.natinf || "N/A");
-        const isFav = favoriteSet().has(code);
-        const circumstances = getPotentialCircumstances(item);
-        return `<article class="card">
-          <div class="card-top"><div><span class="code">${escapeHtml(code)}</span><span class="nature">${escapeHtml(item.nature || "Infraction")}</span></div>
-          <button class="favorite" type="button" data-favorite="${escapeHtml(code)}" aria-label="${isFav ? "Retirer des" : "Ajouter aux"} favoris">${isFav ? "★" : "☆"}</button></div>
-          <h2>${escapeHtml(item.libelle || "Qualification non renseignée")}</h2>
-          ${item.justification ? `<p class="justification"><strong>Pourquoi cette piste :</strong> ${escapeHtml(item.justification)}</p>` : ""}
-          <div class="card-meta">${item.categorie ? `<span>${escapeHtml(item.categorie)}</span>` : ""}${item.texte ? `<span class="legal">${escapeHtml(item.texte)}</span>` : ""}${Number(item.points) > 0 ? `<span>−${escapeHtml(item.points)} pt${Number(item.points) > 1 ? "s" : ""}</span>` : ""}</div>
-          ${circumstances.length ? `<details class="circumstance-picker">
-            <summary>Préciser les circonstances aggravantes</summary>
-            <p class="circumstance-note">Ne coche que les faits établis. Leur portée dépend de l'infraction : les pistes proposées devront être vérifiées.</p>
-            <div class="circumstance-list">${circumstances.map((circumstance) => `<label class="circumstance-option"><input type="checkbox" data-circumstance value="${escapeHtml(circumstance)}"><span>${escapeHtml(circumstance)}</span></label>`).join("")}</div>
-            <p class="circumstance-note" data-circumstance-status role="status"></p>
-            <button class="circumstance-submit" type="button" data-circumstance-submit="${escapeHtml(code)}">Valider</button>
-          </details>` : ""}
-        </article>`;
-      }).join("") : `<div class="empty">${favoritesOnly ? "Aucun favori enregistré." : "Aucune infraction trouvée. Essayez un autre terme."}</div>`;
-    }
-    async function search(query) {
-      const id = ++requestId;
-      aiSearchActive = false;
-      $("results-message").textContent = "";
-      const selectedCategoryQuery = CATEGORIES.find(([label]) => label === selectedCategory)?.[1] || "";
-      const searchQuery = query.trim() || selectedCategoryQuery;
-      if (!searchQuery) { results = DATA; $("source").textContent = "échantillon hors ligne"; $("offline-notice").classList.add("hidden"); render(); return; }
-      $("source").textContent = "recherche…";
-      try {
-        const response = await fetch(`${API}?q=${encodeURIComponent(searchQuery)}&limit=50`, {signal: AbortSignal.timeout(8000)});
-        const responseText = await response.text();
-        let data;
-        try { data = responseText ? JSON.parse(responseText) : {}; } catch { data = {}; }
-        if (!response.ok) {
-          const error = new Error(data.error || `HTTP ${response.status}`);
-          error.status = response.status;
-          throw error;
-        }
-        if (id !== requestId) return;
-        const rows = Array.isArray(data) ? data : data.results || data.data || data.items || [];
-        results = rows.map(normalizeApiItem).filter(matchesSelectedCategory);
-        $("source").textContent = "NATINFo en direct";
-        $("offline-notice").classList.add("hidden");
-      } catch (error) {
-        if (id !== requestId) return;
-        console.warn("Recherche NATINFo indisponible, utilisation de l'échantillon local.", error);
-        results = localSearch(searchQuery).filter(matchesSelectedCategory);
-        const reason = error.name === "TimeoutError"
-          ? "La requête a expiré."
-          : error.message || "Erreur réseau inconnue.";
-        $("source").textContent = `échantillon hors ligne · ${error.status ? `HTTP ${error.status}` : reason}`;
-        $("offline-notice").textContent = `Recherche NATINFo indisponible : ${reason} Résultats limités à l'échantillon local (${DATA.length} infractions).`;
-        $("offline-notice").classList.remove("hidden");
-      }
-      render();
-    }
-    async function getAiCacheKey(facts) {
-      if (!window.crypto?.subtle) return "";
-      const normalized = norm(facts).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-      const digest = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(normalized));
-      return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-    }
-    async function readAiSearchCache(facts) {
-      try {
-        const key = await getAiCacheKey(facts);
-        if (!key) return null;
-        const cache = JSON.parse(localStorage.getItem("natinf-ai-search-cache") || "{}");
-        const entry = cache && typeof cache === "object" && !Array.isArray(cache) ? cache[key] : null;
-        if (!entry || !Number.isFinite(entry.expiresAt) || entry.expiresAt <= Date.now() ||
-            !entry.value || !Array.isArray(entry.value.results)) return null;
-        return entry.value;
-      } catch (error) {
-        console.warn("Cache IA locale indisponible.", error);
-        return null;
-      }
-    }
-    async function writeAiSearchCache(facts, value) {
-      try {
-        const key = await getAiCacheKey(facts);
-        if (!key) return;
-        const parsed = JSON.parse(localStorage.getItem("natinf-ai-search-cache") || "{}");
-        const cache = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-        cache[key] = { expiresAt: Date.now() + 24 * 60 * 60 * 1000, value };
-        const entries = Object.entries(cache)
-          .filter(([, entry]) => entry.expiresAt > Date.now())
-          .slice(-20);
-        localStorage.setItem("natinf-ai-search-cache", JSON.stringify(Object.fromEntries(entries)));
-      } catch (error) {
-        console.warn("Impossible de mémoriser le résultat IA.", error);
-      }
-    }
-    function updateAiSearchAvailability() {
-      const hasFacts = Boolean($("facts").value.trim());
-      const offline = !navigator.onLine;
-      const button = $("ai-search");
-      button.classList.toggle("hidden", !hasFacts);
-      button.disabled = offline || aiSearchLoading;
-      button.textContent = aiSearchLoading ? "Recherche IA en cours…" : "Recherche IA";
-      button.setAttribute("aria-busy", String(aiSearchLoading));
-      $("ai-search-offline").classList.toggle("hidden", !hasFacts || !offline);
-    }
-    async function searchWithAiFallback() {
-      const facts = $("facts").value.trim();
-      if (!facts) return;
-      if (!navigator.onLine) {
-        updateAiSearchAvailability();
-        return;
-      }
-
-      const errorElement = $("describe-error");
-      errorElement.classList.add("hidden");
-      if (facts.length > 500) {
-        errorElement.textContent = "La recherche IA de secours accepte 500 caractères maximum.";
-        errorElement.classList.remove("hidden");
-        return;
-      }
-      $("results-message").textContent = "";
-      aiSearchLoading = true;
-      updateAiSearchAvailability();
-      $("describe-message").textContent = "Sélection des pistes dans l'échantillon local…";
-      const currentRequestId = ++requestId;
-
-      try {
-        let data = await readAiSearchCache(facts);
-        const fromLocalCache = Boolean(data);
-        if (!data) {
-          const response = await fetch("/api/ai-search", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ facts })
-          });
-          data = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(data.error || "Service IA indisponible, réessaie plus tard.");
-          await writeAiSearchCache(facts, data);
-        }
-
-        if (currentRequestId !== requestId) return;
-        results = Array.isArray(data.results) ? data.results.map(normalizeApiItem) : [];
-        favoritesOnly = false;
-        aiSearchActive = true;
-        $("source").textContent = fromLocalCache ? "cache IA local" : `recherche IA (${data.provider || "cache serveur"})`;
-        $("describe-message").textContent = results.length
-          ? `Suggestions limitées à l'échantillon local${fromLocalCache || data.cached ? " (réponse en cache)." : "."}`
-          : "Aucune infraction pertinente trouvée dans l'échantillon local.";
-        $("results-message").textContent = "";
-        render();
-      } catch (error) {
-        errorElement.textContent = error.message === "Failed to fetch"
-          ? "Service IA indisponible, réessaie plus tard."
-          : error.message || "Service IA indisponible, réessaie plus tard.";
-        errorElement.classList.remove("hidden");
-      } finally {
-        aiSearchLoading = false;
-        updateAiSearchAvailability();
-      }
-    }
-    async function analyzeFacts() {
-      const button = $("analyze");
-      const errorElement = $("describe-error");
-      const messageElement = $("describe-message");
-      const facts = $("facts").value.trim();
-      errorElement.classList.add("hidden");
-      messageElement.textContent = "";
-      if (!facts) {
-        errorElement.textContent = "Décris les faits avant de lancer l’analyse.";
-        errorElement.classList.remove("hidden");
-        return;
-      }
-
-      button.disabled = true;
-      button.textContent = "Analyse en cours…";
-      requestId++;
-      favoritesOnly = false;
-      aiSearchActive = false;
-      results = [];
-      messageElement.textContent = "Analyse IA et recherche de fiches dans NATINFo…";
-      render();
-      try {
-        const response = await fetch("/api/natinfo/describe", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ facts })
-        });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || `Erreur HTTP ${response.status}`);
-        results = Array.isArray(data.results) ? data.results.map(normalizeApiItem) : [];
-        favoritesOnly = false;
-        messageElement.textContent = data.queries?.length
-          ? `Mots-clés recherchés : ${data.queries.join(" · ")}${data.partial ? " (certaines requêtes NATINFo n'ont pas répondu à temps)" : ""}`
-          : "Aucune piste de recherche générée.";
-        if (data.aiFallback) {
-          messageElement.textContent += ` Gemini indisponible${data.aiFallbackReason ? ` (${data.aiFallbackReason})` : ""} : Mistral a pris le relais.`;
-        } else if (data.provider === "Mistral") {
-          messageElement.textContent += " Analyse effectuée par Mistral.";
-        }
-        if (data.rerankFallback) {
-          errorElement.textContent = `Reclassement IA indisponible; résultats triés par mots-clés. Cause : ${data.rerankError || "erreur inconnue."}`;
-          errorElement.classList.remove("hidden");
-        }
-        render();
-      } catch (error) {
-        errorElement.textContent = error.message || "L’analyse IA est indisponible.";
-        errorElement.classList.remove("hidden");
-      } finally {
-        button.disabled = false;
-        button.textContent = "Analyser avec l'IA";
-      }
-    }
-    async function analyzeCircumstances(item, circumstances, button, status) {
-      if (!circumstances.length) {
-        status.textContent = "Coche au moins une circonstance pour lancer la recherche.";
-        return;
-      }
-
-      button.disabled = true;
-      button.textContent = "Analyse en cours…";
-      status.textContent = "Recherche des qualifications correspondantes…";
-      $("results-message").textContent = "";
-      requestId++;
-      const facts = `Fiche initialement affichée : NATINF ${item.natinf} — ${item.libelle}. Nature : ${item.nature}. Faits supplémentaires signalés : ${circumstances.join(", ")}. Réévalue la qualification avec ces faits et ne conserve que les pistes NATINF pertinentes. Ces éléments sont des faits à vérifier et ne sont pas nécessairement aggravants pour chaque infraction.`;
-
-      try {
-        const response = await fetch("/api/natinfo/describe", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ facts })
-        });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || `Erreur HTTP ${response.status}`);
-
-        results = Array.isArray(data.results) ? data.results.map(normalizeApiItem) : [];
-        favoritesOnly = false;
-        selectedCategory = "";
-        $("category-filter").value = "";
-        $("query").value = "";
-        $("clear").classList.add("hidden");
-        $("source").textContent = "recherche après circonstances";
-        const fallback = data.rerankFallback
-          ? ` Le reclassement IA a échoué : ${data.rerankError || "erreur inconnue"}; résultats triés par mots-clés.`
-          : "";
-        $("results-message").textContent = results.length
-          ? `Pistes NATINF après prise en compte de : ${circumstances.join(", ")}. Vérifie la qualification et les textes applicables.${fallback}`
-          : `Aucune piste correspondante trouvée pour : ${circumstances.join(", ")}.`;
-        render();
-      } catch (error) {
-        status.textContent = `Recherche impossible : ${error.message || "erreur inconnue."}`;
-      } finally {
-        if (button.isConnected) {
-          button.disabled = false;
-          button.textContent = "Valider";
-        }
-      }
-    }
-    function showTab(tab) {
-      activeTab = tab;
-      document.querySelectorAll(".tab").forEach((button) => button.classList.toggle("active", button.dataset.tab === tab));
-      $("keyword-panel").classList.toggle("hidden", tab !== "keywords");
-      $("describe-panel").classList.toggle("hidden", tab !== "describe");
-    }
-    $("category-filter").innerHTML += CATEGORIES.map(([label]) => `<option value="${escapeHtml(label)}">${escapeHtml(label)}</option>`).join("");
-    document.querySelectorAll(".tab").forEach((button) => button.addEventListener("click", () => showTab(button.dataset.tab)));
-    $("query").addEventListener("input", () => {
-      $("clear").classList.toggle("hidden", !$("query").value);
-      clearTimeout(debounce);
-      debounce = setTimeout(() => search($("query").value), 300);
-    });
-    $("category-filter").addEventListener("change", (event) => {
-      selectedCategory = event.currentTarget.value;
-      favoritesOnly = false;
-      clearTimeout(debounce);
-      search($("query").value);
-    });
-    $("clear").addEventListener("click", () => { $("query").value = ""; $("clear").classList.add("hidden"); search(""); });
-    $("analyze").addEventListener("click", analyzeFacts);
-    $("ai-search").addEventListener("click", searchWithAiFallback);
-    $("facts").addEventListener("input", () => {
-      requestId++;
-      aiSearchActive = false;
-      $("ai-disclaimer").classList.add("hidden");
-      updateAiSearchAvailability();
-    });
-    window.addEventListener("online", updateAiSearchAvailability);
-    window.addEventListener("offline", updateAiSearchAvailability);
-    $("facts").addEventListener("keydown", (event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) analyzeFacts(); });
-    $("results").addEventListener("click", async (event) => {
-      const circumstanceButton = event.target.closest("[data-circumstance-submit]");
-      if (circumstanceButton) {
-        const code = circumstanceButton.dataset.circumstanceSubmit;
-        const card = circumstanceButton.closest(".card");
-        const circumstances = [...card.querySelectorAll("[data-circumstance]:checked")].map((input) => input.value);
-        const item = [...results, ...favorites, ...DATA].find((candidate) => String(candidate.natinf) === code);
-        if (item) await analyzeCircumstances(item, circumstances, circumstanceButton, card.querySelector("[data-circumstance-status]"));
-        return;
-      }
-
-      const fav = event.target.closest("[data-favorite]");
-      if (fav) {
-        const code = fav.dataset.favorite;
-        const index = favorites.findIndex((item) => String(item.natinf) === code);
-        if (index >= 0) favorites.splice(index, 1);
-        else favorites.unshift(results.find((item) => String(item.natinf) === code) || DATA.find((item) => String(item.natinf) === code));
-        favorites = favorites.filter(Boolean);
-        localStorage.setItem("natinf-express-favorites", JSON.stringify(favorites));
-        render();
-      }
-    });
-    $("favorites-toggle").addEventListener("click", (event) => {
-      favoritesOnly = !favoritesOnly;
-      event.currentTarget.textContent = favoritesOnly ? "★" : "☆";
-      if (favoritesOnly && activeTab === "describe") showTab("keywords");
-      render();
-    });
-    $("reset").addEventListener("click", () => {
-      favoritesOnly = false; selectedCategory = ""; $("query").value = ""; $("facts").value = "";
-      $("describe-message").textContent = ""; $("describe-error").classList.add("hidden");
-      $("clear").classList.add("hidden");
-      $("category-filter").value = "";
-      updateAiSearchAvailability();
-      search("");
-    });
-    const savedTheme = localStorage.getItem("natinf-express-theme");
-    if (savedTheme === "light") document.documentElement.classList.add("light");
-    $("theme-toggle").addEventListener("click", () => {
-      document.documentElement.classList.toggle("light");
-      localStorage.setItem("natinf-express-theme", document.documentElement.classList.contains("light") ? "light" : "dark");
-    });
-    $("install-open").addEventListener("click", () => $("install-modal").classList.remove("hidden"));
-    $("install-close").addEventListener("click", () => $("install-modal").classList.add("hidden"));
-    $("install-modal").addEventListener("click", (event) => { if (event.target === $("install-modal")) $("install-modal").classList.add("hidden"); });
-    window.addEventListener("beforeinstallprompt", (event) => {
-      event.preventDefault(); deferredInstall = event;
-      $("native-install").classList.remove("hidden"); $("ios-install").classList.add("hidden");
-    });
-    $("install-button").addEventListener("click", async () => {
-      if (!deferredInstall) return;
-      deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null;
-      $("install-modal").classList.add("hidden");
-    });
-    $("share-button").addEventListener("click", async () => {
-      try {
-        if (navigator.share) await navigator.share({title:document.title,url:location.href});
-        else { await navigator.clipboard.writeText(location.href); $("share-button").textContent = "Lien copié !"; }
-      } catch (error) { if (error.name !== "AbortError") console.warn("Partage indisponible.", error); }
-    });
-    updateAiSearchAvailability();
-    render();
-    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-      window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js", {scope: "/"}).catch((error) => console.warn("Service worker indisponible.", error)));
-    }
-  </script>
+  <script src="/search-synonyms.js"></script>
+  <script src="/local-search.js"></script>
+  <script src="/app.js"></script>
 </body>
 </html>

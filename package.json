@@ -1,0 +1,10 @@
+{
+  "name": "natinf-express",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "node scripts/build-data.js",
+    "build:offline": "node scripts/build-data.js --skip-taxonomy",
+    "test": "npm run build:offline && node --test tests/*.test.js"
+  }
+}

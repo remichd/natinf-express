@@ -1,0 +1,42 @@
+{
+  "7151": {
+    "circumstances": [
+      {
+        "id": "effraction-logement-entrepot",
+        "label": "Par effraction dans un local d'habitation ou un lieu d'entrepôt"
+      },
+      {
+        "id": "reunion",
+        "label": "En réunion"
+      },
+      {
+        "id": "arme",
+        "label": "Avec une arme"
+      },
+      {
+        "id": "violence",
+        "label": "Avec violences (qualification selon l'ITT à vérifier)"
+      }
+    ],
+    "mappings": [
+      {
+        "circumstances": [
+          "effraction-logement-entrepot"
+        ],
+        "natinf": "7154"
+      },
+      {
+        "circumstances": [
+          "reunion"
+        ],
+        "natinf": "7872"
+      },
+      {
+        "circumstances": [
+          "arme"
+        ],
+        "natinf": "7164"
+      }
+    ]
+  }
+}

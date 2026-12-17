@@ -1,9 +1,15 @@
-const CACHE = "natinf-express-v2";
+const CACHE = "natinf-express-v4";
 const APP_SHELL = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
-  "/natinf-data.js",
+  "/natinf-data.json",
+  "/natinf-search-index.json",
+  "/natinf-taxonomy.json",
+  "/data/aggravantes.json",
+  "/search-synonyms.js",
+  "/local-search.js",
+  "/app.js",
   "/icon.svg",
   "/apple-touch-icon.png",
   "/icon-192.png",
