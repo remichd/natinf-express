@@ -24,6 +24,16 @@ Le modèle par défaut est `gemini-3-flash-preview`. `GEMINI_MODEL` peut le remp
 
 Ne mets jamais la clé dans le code ni dans GitHub. Les faits saisis et les fiches candidates compactes sont envoyés à Google Gemini pour générer des mots-clés puis reclasser les résultats. NATINFo fournit les fiches candidates. Les résultats restent des pistes à vérifier, pas un avis juridique.
 
+### Recherche IA de secours
+
+Dans « Décrire les faits », le bouton **Recherche IA** propose jusqu'à trois fiches issues uniquement de l'échantillon local lorsque la recherche principale ne suffit pas, ou à la demande. Le service envoie à Mistral les faits (500 caractères maximum) et jusqu'à 15 candidats compacts. Mistral est le seul fournisseur; en cas d'erreur, notamment HTTP 429, 5xx ou timeout, aucun fournisseur de secours n'est appelé. Configure cette variable dans **Settings → Environment Variables**, puis redéploie :
+
+- `MISTRAL_API_KEY` — fournisseur principal.
+
+Le modèle par défaut (`mistral-small-latest`) est défini dans `api/ai-search.js`. Les réponses sont mises en cache côté client pendant 24 heures et côté fonction pendant une heure. La limite de 20 requêtes par IP et par heure est tenue en mémoire par instance serverless Vercel : elle est indicative et n'est pas partagée entre instances ou redémarrages. Pour une limite globale stricte, il faudra un stockage partagé.
+
+La recherche de secours nécessite une connexion. La description est envoyée au fournisseur IA configuré; les résultats sont des suggestions à vérifier dans une source officielle et ne constituent pas un avis juridique. Le service worker ignore les routes `/api/*`.
+
 ## Mise en ligne sur GitHub Pages
 
 GitHub Pages peut toujours servir l'application statique : dans les paramètres du dépôt, ouvrez **Pages → Build and deployment**, choisissez **Deploy from a branch**, puis sélectionnez la branche `main` et le dossier `/ (root)`. La recherche en direct nécessite cependant la version Vercel ci-dessus.

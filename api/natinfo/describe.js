@@ -261,7 +261,7 @@ module.exports = async function handler(req, res) {
     return res.status(503).json({ error: "Ajoute GEMINI_API_KEY dans les variables d’environnement Vercel pour activer l’analyse." });
   }
 
-  let upstream = "Gemini";
+  let upstream = "Gemini (génération des mots-clés)";
   try {
     const queries = await geminiSearchQueries(facts.trim(), apiKey);
     upstream = "NATINFo";
@@ -315,9 +315,12 @@ module.exports = async function handler(req, res) {
     });
   } catch (error) {
     const status = error.status || 0;
+    const detail = sanitizeErrorMessage(error.message);
+    const genericDetail = status ? `Gemini a répondu HTTP ${status}` : "";
+    const detailSuffix = detail && detail !== genericDetail ? ` — ${detail}` : "";
     console.error("NATINFo facts search failed:", upstream, status || error.name || "upstream error");
     return res.status(502).json({
-      error: `${upstream} est temporairement indisponible${status ? ` (HTTP ${status})` : ""}.`
+      error: `${upstream} est temporairement indisponible${status ? ` (HTTP ${status})` : ""}${detailSuffix}.`
     });
   }
 };

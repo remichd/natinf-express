@@ -3,6 +3,7 @@ const APP_SHELL = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
+  "/natinf-data.js",
   "/icon.svg",
   "/apple-touch-icon.png",
   "/icon-192.png",

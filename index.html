@@ -108,12 +108,16 @@
       <textarea id="facts" class="facts-input" rows="4" maxlength="2000" placeholder="Ex. Un conducteur grille un feu rouge en tenant son téléphone."></textarea>
       <button id="analyze" class="primary" type="button">Analyser avec l'IA</button>
       <p class="notice">La description sera envoyée à Google Gemini pour suggérer des mots-clés, puis les résultats seront recherchés dans NATINFo. Les pistes sont indicatives : vérifie les textes officiels.</p>
+      <button id="ai-search" class="primary hidden" type="button">Recherche IA</button>
+      <p id="ai-search-offline" class="subtitle hidden" role="status">La recherche IA de secours nécessite une connexion Internet.</p>
+      <p class="subtitle">La recherche IA de secours accepte 500 caractères maximum et transmet la description et une sélection de l'échantillon local à Groq ou Mistral.</p>
       <p id="describe-message" class="subtitle" role="status"></p>
       <p id="describe-error" class="notice hidden" role="alert"></p>
     </section>
     <div class="results-bar"><span><strong id="count">0</strong> résultat(s) <span id="filter-label"></span></span><button id="reset" class="hidden" type="button">Réinitialiser</button></div>
     <p id="results-message" class="subtitle" role="status"></p>
     <main id="results" class="results" aria-live="polite"></main>
+    <p id="ai-disclaimer" class="subtitle hidden" role="note">Suggestion générée par IA, à vérifier dans la source officielle. Ne constitue pas un avis juridique.</p>
   </div>
   <div id="install-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="install-title">
     <div class="install-content">
@@ -125,39 +129,11 @@
       <button id="share-button" class="primary" type="button">Partager / copier le lien</button>
     </div>
   </div>
+  <script src="/natinf-data.js"></script>
   <script>
     "use strict";
     const API = "/api/natinfo/search";
-    const DATA = [
-      {natinf:"7534",libelle:"Inobservation par conducteur de véhicule de l'arrêt imposé par un feu rouge",categorie:"Circulation routière",nature:"C4",texte:"R.412-30 du Code de la route",points:4},
-      {natinf:"26896",libelle:"Usage d'un téléphone tenu en main par le conducteur d'un véhicule en circulation",categorie:"Circulation routière",nature:"C4",texte:"R.412-6-1 du Code de la route",points:3},
-      {natinf:"23836",libelle:"Excès de vitesse inférieur à 20 km/h (vitesse maximale autorisée supérieure à 50 km/h)",categorie:"Circulation routière",nature:"C3",texte:"R.413-14 du Code de la route",points:1},
-      {natinf:"23837",libelle:"Excès de vitesse inférieur à 20 km/h (vitesse maximale autorisée inférieure ou égale à 50 km/h)",categorie:"Circulation routière",nature:"C4",texte:"R.413-14 du Code de la route",points:1},
-      {natinf:"21527",libelle:"Excès de vitesse d'au moins 20 km/h et inférieur à 30 km/h",categorie:"Circulation routière",nature:"C4",texte:"R.413-14 du Code de la route",points:2},
-      {natinf:"21528",libelle:"Excès de vitesse d'au moins 30 km/h et inférieur à 40 km/h",categorie:"Circulation routière",nature:"C4",texte:"R.413-14 du Code de la route",points:3},
-      {natinf:"21529",libelle:"Excès de vitesse d'au moins 40 km/h et inférieur à 50 km/h",categorie:"Circulation routière",nature:"C4",texte:"R.413-14 du Code de la route",points:4},
-      {natinf:"21524",libelle:"Excès de vitesse égal ou supérieur à 50 km/h",categorie:"Circulation routière",nature:"C5",texte:"R.413-14-1 du Code de la route",points:6},
-      {natinf:"7531",libelle:"Inobservation par conducteur de l'arrêt imposé par un panneau stop",categorie:"Circulation routière",nature:"C4",texte:"R.415-6 du Code de la route",points:4},
-      {natinf:"7540",libelle:"Conduite d'un véhicule sans port de la ceinture de sécurité",categorie:"Circulation routière",nature:"C4",texte:"R.412-1 du Code de la route",points:3},
-      {natinf:"7559",libelle:"Circulation en sens interdit",categorie:"Circulation routière",nature:"C4",texte:"R.412-28 du Code de la route",points:4},
-      {natinf:"32639",libelle:"Conduite d'un véhicule sans assurance",categorie:"Circulation routière",nature:"Délit",texte:"L.324-2 du Code de la route",points:0},
-      {natinf:"32638",libelle:"Conduite d'un véhicule sans permis de conduire",categorie:"Circulation routière",nature:"Délit",texte:"L.221-2 du Code de la route",points:0},
-      {natinf:"7456",libelle:"Refus d'obtempérer à une sommation de s'arrêter",categorie:"Circulation routière",nature:"Délit",texte:"L.233-1 du Code de la route",points:6},
-      {natinf:"6066",libelle:"Usage illicite de stupéfiants",categorie:"Stupéfiants",nature:"Délit",texte:"L.3421-1 du Code de la santé publique",points:0},
-      {natinf:"11079",libelle:"Conduite d'un véhicule après usage de stupéfiants",categorie:"Stupéfiants",nature:"Délit",texte:"L.235-1 du Code de la route",points:6},
-      {natinf:"6068",libelle:"Détention non autorisée de stupéfiants",categorie:"Stupéfiants",nature:"Délit",texte:"222-37 du Code pénal",points:0},
-      {natinf:"11367",libelle:"Conduite sous l'empire d'un état alcoolique (taux contraventionnel)",categorie:"Alcoolémie",nature:"C4",texte:"R.234-1 du Code de la route",points:6},
-      {natinf:"242",libelle:"Conduite d'un véhicule sous l'empire d'un état alcoolique (taux délictuel)",categorie:"Alcoolémie",nature:"Délit",texte:"L.234-1 du Code de la route",points:6},
-      {natinf:"260",libelle:"Ivresse publique et manifeste (IPM)",categorie:"Alcoolémie",nature:"C2",texte:"R.3353-1 du Code de la santé publique",points:0},
-      {natinf:"11484",libelle:"Outrage à une personne dépositaire de l'autorité publique",categorie:"Outrage / Rébellion",nature:"Délit",texte:"433-5 du Code pénal",points:0},
-      {natinf:"11488",libelle:"Rébellion envers une personne dépositaire de l'autorité publique",categorie:"Outrage / Rébellion",nature:"Délit",texte:"433-6 du Code pénal",points:0},
-      {natinf:"11373",libelle:"Violences volontaires sans incapacité totale de travail (ITT inférieure ou égale à 8 jours)",categorie:"Violences",nature:"C4",texte:"R.624-1 du Code pénal",points:0},
-      {natinf:"7151",libelle:"Vol simple",categorie:"Vol / Atteinte aux biens",nature:"Délit",texte:"311-1 et 311-3 du Code pénal",points:0},
-      {natinf:"11358",libelle:"Dégradation légère d'un bien appartenant à autrui",categorie:"Vol / Atteinte aux biens",nature:"C5",texte:"R.635-1 du Code pénal",points:0},
-      {natinf:"12316",libelle:"Bruits ou tapages injurieux ou nocturnes troublant la tranquillité d'autrui",categorie:"Bruit / Nuisances",nature:"C3",texte:"R.623-2 du Code pénal",points:0},
-      {natinf:"7588",libelle:"Arrêt ou stationnement très gênant d'un véhicule motorisé",categorie:"Stationnement",nature:"C4",texte:"R.417-11 du Code de la route",points:0},
-      {natinf:"29455",libelle:"Port sans motif légitime d'une arme de catégorie D",categorie:"Armes",nature:"Délit",texte:"L.317-8 du Code de la sécurité intérieure",points:0}
-    ];
+    const DATA = window.NATINF_DATA;
     const CATEGORIES = [
       ["Circulation routière","circulation",["circulation","routier","routière","conduite","vitesse","permis","feu rouge","sens interdit","ceinture"]],
       ["Stupéfiants","stupéfiants",["stupéfiant","cannabis","drogue","stupéfiants"]],
@@ -174,6 +150,8 @@
     let results = DATA;
     let selectedCategory = "";
     let favoritesOnly = false;
+    let aiSearchActive = false;
+    let aiSearchLoading = false;
     let activeTab = "keywords";
     let requestId = 0;
     let debounce;
@@ -252,6 +230,7 @@
       $("count").textContent = displayed.length;
       $("filter-label").textContent = favoritesOnly ? " · Favoris" : selectedCategory ? ` · ${selectedCategory}` : "";
       $("reset").classList.toggle("hidden", !favoritesOnly && !selectedCategory && !$("query").value && !$("facts").value);
+      $("ai-disclaimer").classList.toggle("hidden", !aiSearchActive);
       $("results").innerHTML = displayed.length ? displayed.map((item) => {
         const code = String(item.natinf || "N/A");
         const isFav = favoriteSet().has(code);
@@ -274,6 +253,8 @@
     }
     async function search(query) {
       const id = ++requestId;
+      aiSearchActive = false;
+      $("results-message").textContent = "";
       const selectedCategoryQuery = CATEGORIES.find(([label]) => label === selectedCategory)?.[1] || "";
       const searchQuery = query.trim() || selectedCategoryQuery;
       if (!searchQuery) { results = DATA; $("source").textContent = "échantillon hors ligne"; $("offline-notice").classList.add("hidden"); render(); return; }
@@ -306,6 +287,106 @@
       }
       render();
     }
+    async function getAiCacheKey(facts) {
+      if (!window.crypto?.subtle) return "";
+      const normalized = norm(facts).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+      const digest = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(normalized));
+      return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    }
+    async function readAiSearchCache(facts) {
+      try {
+        const key = await getAiCacheKey(facts);
+        if (!key) return null;
+        const cache = JSON.parse(localStorage.getItem("natinf-ai-search-cache") || "{}");
+        const entry = cache && typeof cache === "object" && !Array.isArray(cache) ? cache[key] : null;
+        if (!entry || !Number.isFinite(entry.expiresAt) || entry.expiresAt <= Date.now() ||
+            !entry.value || !Array.isArray(entry.value.results)) return null;
+        return entry.value;
+      } catch (error) {
+        console.warn("Cache IA locale indisponible.", error);
+        return null;
+      }
+    }
+    async function writeAiSearchCache(facts, value) {
+      try {
+        const key = await getAiCacheKey(facts);
+        if (!key) return;
+        const parsed = JSON.parse(localStorage.getItem("natinf-ai-search-cache") || "{}");
+        const cache = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+        cache[key] = { expiresAt: Date.now() + 24 * 60 * 60 * 1000, value };
+        const entries = Object.entries(cache)
+          .filter(([, entry]) => entry.expiresAt > Date.now())
+          .slice(-20);
+        localStorage.setItem("natinf-ai-search-cache", JSON.stringify(Object.fromEntries(entries)));
+      } catch (error) {
+        console.warn("Impossible de mémoriser le résultat IA.", error);
+      }
+    }
+    function updateAiSearchAvailability() {
+      const hasFacts = Boolean($("facts").value.trim());
+      const offline = !navigator.onLine;
+      const button = $("ai-search");
+      button.classList.toggle("hidden", !hasFacts);
+      button.disabled = offline || aiSearchLoading;
+      button.textContent = aiSearchLoading ? "Recherche IA en cours…" : "Recherche IA";
+      button.setAttribute("aria-busy", String(aiSearchLoading));
+      $("ai-search-offline").classList.toggle("hidden", !hasFacts || !offline);
+    }
+    async function searchWithAiFallback() {
+      const facts = $("facts").value.trim();
+      if (!facts) return;
+      if (!navigator.onLine) {
+        updateAiSearchAvailability();
+        return;
+      }
+
+      const errorElement = $("describe-error");
+      errorElement.classList.add("hidden");
+      if (facts.length > 500) {
+        errorElement.textContent = "La recherche IA de secours accepte 500 caractères maximum.";
+        errorElement.classList.remove("hidden");
+        return;
+      }
+      $("results-message").textContent = "";
+      aiSearchLoading = true;
+      updateAiSearchAvailability();
+      $("describe-message").textContent = "Sélection des pistes dans l'échantillon local…";
+      const currentRequestId = ++requestId;
+
+      try {
+        let data = await readAiSearchCache(facts);
+        const fromLocalCache = Boolean(data);
+        if (!data) {
+          const response = await fetch("/api/ai-search", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ facts })
+          });
+          data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || "Service IA indisponible, réessaie plus tard.");
+          await writeAiSearchCache(facts, data);
+        }
+
+        if (currentRequestId !== requestId) return;
+        results = Array.isArray(data.results) ? data.results.map(normalizeApiItem) : [];
+        favoritesOnly = false;
+        aiSearchActive = true;
+        $("source").textContent = fromLocalCache ? "cache IA local" : `recherche IA (${data.provider || "cache serveur"})`;
+        $("describe-message").textContent = results.length
+          ? `Suggestions limitées à l'échantillon local${fromLocalCache || data.cached ? " (réponse en cache)." : "."}`
+          : "Aucune infraction pertinente trouvée dans l'échantillon local.";
+        $("results-message").textContent = "";
+        render();
+      } catch (error) {
+        errorElement.textContent = error.message === "Failed to fetch"
+          ? "Service IA indisponible, réessaie plus tard."
+          : error.message || "Service IA indisponible, réessaie plus tard.";
+        errorElement.classList.remove("hidden");
+      } finally {
+        aiSearchLoading = false;
+        updateAiSearchAvailability();
+      }
+    }
     async function analyzeFacts() {
       const button = $("analyze");
       const errorElement = $("describe-error");
@@ -323,6 +404,7 @@
       button.textContent = "Analyse en cours…";
       requestId++;
       favoritesOnly = false;
+      aiSearchActive = false;
       results = [];
       messageElement.textContent = "Gemini analyse la description et recherche des fiches dans NATINFo…";
       render();
@@ -418,6 +500,15 @@
     });
     $("clear").addEventListener("click", () => { $("query").value = ""; $("clear").classList.add("hidden"); search(""); });
     $("analyze").addEventListener("click", analyzeFacts);
+    $("ai-search").addEventListener("click", searchWithAiFallback);
+    $("facts").addEventListener("input", () => {
+      requestId++;
+      aiSearchActive = false;
+      $("ai-disclaimer").classList.add("hidden");
+      updateAiSearchAvailability();
+    });
+    window.addEventListener("online", updateAiSearchAvailability);
+    window.addEventListener("offline", updateAiSearchAvailability);
     $("facts").addEventListener("keydown", (event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) analyzeFacts(); });
     $("results").addEventListener("click", async (event) => {
       const circumstanceButton = event.target.closest("[data-circumstance-submit]");
@@ -452,6 +543,7 @@
       $("describe-message").textContent = ""; $("describe-error").classList.add("hidden");
       $("clear").classList.add("hidden");
       $("category-filter").value = "";
+      updateAiSearchAvailability();
       search("");
     });
     const savedTheme = localStorage.getItem("natinf-express-theme");
@@ -478,6 +570,7 @@
         else { await navigator.clipboard.writeText(location.href); $("share-button").textContent = "Lien copié !"; }
       } catch (error) { if (error.name !== "AbortError") console.warn("Partage indisponible.", error); }
     });
+    updateAiSearchAvailability();
     render();
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js", {scope: "/"}).catch((error) => console.warn("Service worker indisponible.", error)));
