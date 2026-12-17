@@ -82,7 +82,12 @@ async function callMistral(payload, apiKey, timeoutMs) {
       const body = await response.json();
       detail = body.error?.message || "";
     } catch {}
-    const error = new Error(sanitizeErrorMessage(detail) || `Mistral a répondu HTTP ${response.status}`);
+    const message = response.status === 401
+      ? "Clé Mistral refusée. Vérifie MISTRAL_API_KEY dans Vercel et redéploie."
+      : response.status === 403
+        ? "Accès Mistral refusé. Vérifie les droits et le crédit du compte."
+        : sanitizeErrorMessage(detail) || `Mistral a répondu HTTP ${response.status}`;
+    const error = new Error(message);
     error.status = response.status;
     throw error;
   }
