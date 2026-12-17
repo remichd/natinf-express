@@ -28,7 +28,7 @@
     h1 { margin:0; font-size:17px; line-height:1.15; }
     .subtitle { margin:4px 0 0; color:var(--muted); font-size:12px; }
     .actions { gap:6px; }
-    .icon-button,.tab,.category-select,.action-button,.primary { border:1px solid var(--line); background:var(--panel); border-radius:12px; }
+    .icon-button,.tab,.category-select,.primary { border:1px solid var(--line); background:var(--panel); border-radius:12px; }
     .icon-button { min-width:42px; height:42px; font-size:18px; }
     .tabs { gap:5px; margin-top:12px; padding:4px; background:var(--panel); border:1px solid var(--line); border-radius:15px; }
     .tab { flex:1; padding:8px 5px; border-color:transparent; color:var(--muted); font-size:12px; font-weight:650; }
@@ -51,8 +51,14 @@
     .justification { margin:9px 0 0; padding:9px; color:var(--muted); background:var(--chip); border-radius:10px; font-size:12px; }
     .card-meta { flex-wrap:wrap; gap:7px; margin-top:10px; color:var(--muted); font-size:12px; }
     .legal { padding:3px 6px; color:var(--text); background:color-mix(in srgb,var(--line) 75%,transparent); border-radius:6px; font-family:ui-monospace,monospace; }
-    .card-actions { gap:8px; margin-top:12px; padding-top:11px; border-top:1px solid var(--line); }
-    .action-button { flex:1; padding:8px 6px; font-size:12px; }
+    .circumstance-picker { margin-top:12px; border-top:1px solid var(--line); padding-top:10px; }
+    .circumstance-picker summary { color:var(--muted); font-size:12px; font-weight:650; cursor:pointer; }
+    .circumstance-list { display:grid; gap:8px; margin:10px 0; }
+    .circumstance-option { display:flex; align-items:flex-start; gap:8px; color:var(--text); font-size:12px; }
+    .circumstance-option input { margin-top:3px; accent-color:var(--blue); }
+    .circumstance-note { margin:8px 0; color:var(--muted); font-size:11px; }
+    .circumstance-submit { width:100%; min-height:40px; padding:8px 10px; border:1px solid var(--blue); border-radius:10px; color:white; background:var(--blue); font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+    .circumstance-submit:disabled { opacity:.65; cursor:wait; }
     .empty { padding:28px 14px; color:var(--muted); text-align:center; font-size:13px; }
     .hidden { display:none !important; }
     .modal { position:fixed; inset:0; z-index:5; display:grid; align-items:end; padding:16px; background:#020617aa; }
@@ -106,6 +112,7 @@
       <p id="describe-error" class="notice hidden" role="alert"></p>
     </section>
     <div class="results-bar"><span><strong id="count">0</strong> résultat(s) <span id="filter-label"></span></span><button id="reset" class="hidden" type="button">Réinitialiser</button></div>
+    <p id="results-message" class="subtitle" role="status"></p>
     <main id="results" class="results" aria-live="polite"></main>
   </div>
   <div id="install-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="install-title">
@@ -180,6 +187,45 @@
       const words = norm(query).trim().split(/\s+/).filter(Boolean);
       return DATA.filter((item) => words.every((word) => norm(Object.values(item).join(" ")).includes(word)));
     };
+    function getPotentialCircumstances(item) {
+      const nature = norm(item.nature).trim();
+      if (!/^(delit|crime|d)$/.test(nature)) return [];
+      const title = norm(item.libelle);
+      if (/\bvol\b/.test(title)) {
+        return [
+          "Par effraction",
+          "En réunion (plusieurs auteurs)",
+          "Dans un local d'habitation",
+          "Avec une arme",
+          "Avec violences ou menaces",
+          "En bande organisée",
+          "Au préjudice d'une personne vulnérable"
+        ];
+      }
+      if (/violence|meurtre|homicide|agression/.test(title)) {
+        return [
+          "Avec une arme",
+          "En réunion (plusieurs auteurs)",
+          "Sur un mineur",
+          "Sur une personne vulnérable",
+          "Sur un conjoint ou partenaire",
+          "Sur un ascendant",
+          "Sur une personne dépositaire de l'autorité publique",
+          "Avec préméditation"
+        ];
+      }
+      return [
+        "Par effraction",
+        "En réunion (plusieurs auteurs)",
+        "Dans un local d'habitation",
+        "Avec une arme",
+        "Avec violences ou menaces",
+        "En bande organisée",
+        "Sur un mineur ou une personne vulnérable",
+        "Sur un conjoint ou partenaire",
+        "Avec préméditation"
+      ];
+    }
     function matchesSelectedCategory(item) {
       if (!selectedCategory) return true;
       const category = CATEGORIES.find(([label]) => label === selectedCategory);
@@ -209,13 +255,20 @@
       $("results").innerHTML = displayed.length ? displayed.map((item) => {
         const code = String(item.natinf || "N/A");
         const isFav = favoriteSet().has(code);
+        const circumstances = getPotentialCircumstances(item);
         return `<article class="card">
           <div class="card-top"><div><span class="code">${escapeHtml(code)}</span><span class="nature">${escapeHtml(item.nature || "Infraction")}</span></div>
           <button class="favorite" type="button" data-favorite="${escapeHtml(code)}" aria-label="${isFav ? "Retirer des" : "Ajouter aux"} favoris">${isFav ? "★" : "☆"}</button></div>
           <h2>${escapeHtml(item.libelle || "Qualification non renseignée")}</h2>
           ${item.justification ? `<p class="justification"><strong>Pourquoi cette piste :</strong> ${escapeHtml(item.justification)}</p>` : ""}
           <div class="card-meta">${item.categorie ? `<span>${escapeHtml(item.categorie)}</span>` : ""}${item.texte ? `<span class="legal">${escapeHtml(item.texte)}</span>` : ""}${Number(item.points) > 0 ? `<span>−${escapeHtml(item.points)} pt${Number(item.points) > 1 ? "s" : ""}</span>` : ""}</div>
-          <div class="card-actions"><button class="action-button" type="button" data-copy="${escapeHtml(code)}">Copier NATINF</button><button class="action-button" type="button" data-copy="${escapeHtml(`NATINF ${code} - ${item.libelle}${item.texte ? ` (${item.texte})` : ""}`)}">Copier la fiche</button></div>
+          ${circumstances.length ? `<details class="circumstance-picker">
+            <summary>Préciser les circonstances aggravantes</summary>
+            <p class="circumstance-note">Ne coche que les faits établis. Leur portée dépend de l'infraction : les pistes proposées devront être vérifiées.</p>
+            <div class="circumstance-list">${circumstances.map((circumstance) => `<label class="circumstance-option"><input type="checkbox" data-circumstance value="${escapeHtml(circumstance)}"><span>${escapeHtml(circumstance)}</span></label>`).join("")}</div>
+            <p class="circumstance-note" data-circumstance-status role="status"></p>
+            <button class="circumstance-submit" type="button" data-circumstance-submit="${escapeHtml(code)}">Valider</button>
+          </details>` : ""}
         </article>`;
       }).join("") : `<div class="empty">${favoritesOnly ? "Aucun favori enregistré." : "Aucune infraction trouvée. Essayez un autre terme."}</div>`;
     }
@@ -299,6 +352,51 @@
         button.textContent = "Analyser avec l'IA";
       }
     }
+    async function analyzeCircumstances(item, circumstances, button, status) {
+      if (!circumstances.length) {
+        status.textContent = "Coche au moins une circonstance pour lancer la recherche.";
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent = "Analyse en cours…";
+      status.textContent = "Recherche des qualifications correspondantes…";
+      $("results-message").textContent = "";
+      requestId++;
+      const facts = `Fiche initialement affichée : NATINF ${item.natinf} — ${item.libelle}. Nature : ${item.nature}. Faits supplémentaires signalés : ${circumstances.join(", ")}. Réévalue la qualification avec ces faits et ne conserve que les pistes NATINF pertinentes. Ces éléments sont des faits à vérifier et ne sont pas nécessairement aggravants pour chaque infraction.`;
+
+      try {
+        const response = await fetch("/api/natinfo/describe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ facts })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || `Erreur HTTP ${response.status}`);
+
+        results = Array.isArray(data.results) ? data.results.map(normalizeApiItem) : [];
+        favoritesOnly = false;
+        selectedCategory = "";
+        $("category-filter").value = "";
+        $("query").value = "";
+        $("clear").classList.add("hidden");
+        $("source").textContent = "recherche après circonstances";
+        const fallback = data.rerankFallback
+          ? ` Le reclassement IA a échoué : ${data.rerankError || "erreur inconnue"}; résultats triés par mots-clés.`
+          : "";
+        $("results-message").textContent = results.length
+          ? `Pistes NATINF après prise en compte de : ${circumstances.join(", ")}. Vérifie la qualification et les textes applicables.${fallback}`
+          : `Aucune piste correspondante trouvée pour : ${circumstances.join(", ")}.`;
+        render();
+      } catch (error) {
+        status.textContent = `Recherche impossible : ${error.message || "erreur inconnue."}`;
+      } finally {
+        if (button.isConnected) {
+          button.disabled = false;
+          button.textContent = "Valider";
+        }
+      }
+    }
     function showTab(tab) {
       activeTab = tab;
       document.querySelectorAll(".tab").forEach((button) => button.classList.toggle("active", button.dataset.tab === tab));
@@ -322,6 +420,16 @@
     $("analyze").addEventListener("click", analyzeFacts);
     $("facts").addEventListener("keydown", (event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) analyzeFacts(); });
     $("results").addEventListener("click", async (event) => {
+      const circumstanceButton = event.target.closest("[data-circumstance-submit]");
+      if (circumstanceButton) {
+        const code = circumstanceButton.dataset.circumstanceSubmit;
+        const card = circumstanceButton.closest(".card");
+        const circumstances = [...card.querySelectorAll("[data-circumstance]:checked")].map((input) => input.value);
+        const item = [...results, ...favorites, ...DATA].find((candidate) => String(candidate.natinf) === code);
+        if (item) await analyzeCircumstances(item, circumstances, circumstanceButton, card.querySelector("[data-circumstance-status]"));
+        return;
+      }
+
       const fav = event.target.closest("[data-favorite]");
       if (fav) {
         const code = fav.dataset.favorite;
@@ -331,13 +439,6 @@
         favorites = favorites.filter(Boolean);
         localStorage.setItem("natinf-express-favorites", JSON.stringify(favorites));
         render();
-      }
-      const copy = event.target.closest("[data-copy]");
-      if (copy) {
-        try { await navigator.clipboard.writeText(copy.dataset.copy); }
-        catch { const input = document.createElement("textarea"); input.value = copy.dataset.copy; document.body.append(input); input.select(); document.execCommand("copy"); input.remove(); }
-        copy.textContent = "Copié !";
-        setTimeout(() => { if (copy.isConnected) copy.textContent = copy.dataset.copy.startsWith("NATINF ") ? "Copier la fiche" : "Copier NATINF"; }, 1200);
       }
     });
     $("favorites-toggle").addEventListener("click", (event) => {
