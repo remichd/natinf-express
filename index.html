@@ -28,7 +28,7 @@
     h1 { margin:0; font-size:17px; line-height:1.15; }
     .subtitle { margin:4px 0 0; color:var(--muted); font-size:12px; }
     .actions { gap:6px; }
-    .icon-button,.tab,.category,.action-button,.primary { border:1px solid var(--line); background:var(--panel); border-radius:12px; }
+    .icon-button,.tab,.category-select,.action-button,.primary { border:1px solid var(--line); background:var(--panel); border-radius:12px; }
     .icon-button { min-width:42px; height:42px; font-size:18px; }
     .tabs { gap:5px; margin-top:12px; padding:4px; background:var(--panel); border:1px solid var(--line); border-radius:15px; }
     .tab { flex:1; padding:8px 5px; border-color:transparent; color:var(--muted); font-size:12px; font-weight:650; }
@@ -38,9 +38,8 @@
     .facts-input { min-height:110px; resize:vertical; }
     input:focus,.facts-input:focus { border-color:#3b82f6; box-shadow:0 0 0 3px #2563eb30; }
     .clear { position:absolute; right:8px; top:6px; width:38px; height:38px; border:0; background:transparent; color:var(--muted); font-size:20px; }
-    .categories { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
-    .category { padding:8px 11px; color:var(--muted); font-size:12px; font-weight:650; }
-    .category.active { color:white; background:var(--blue); border-color:var(--blue); }
+    .category-filter { display:grid; gap:5px; margin:-4px 0 14px; }
+    .category-select { width:100%; min-height:44px; padding:9px 12px; color:var(--text); font:inherit; }
     .notice { margin:0 0 14px; padding:10px 12px; color:#fcd34d; background:#78350f44; border:1px solid #92400e; border-radius:13px; font-size:12px; }
     .results-bar { display:flex; justify-content:space-between; align-items:center; margin:6px 2px 10px; color:var(--muted); font-size:12px; }
     .results { display:grid; gap:10px; }
@@ -81,8 +80,7 @@
         </div>
       </div>
       <nav class="tabs" aria-label="Modes de recherche">
-        <button class="tab active" data-tab="keywords" type="button">Mots-clés</button>
-        <button class="tab" data-tab="categories" type="button">Catégories</button>
+        <button class="tab active" data-tab="keywords" type="button">Recherche</button>
         <button class="tab" data-tab="describe" type="button">Décrire les faits</button>
       </nav>
     </header>
@@ -92,8 +90,13 @@
         <input id="query" type="search" autocomplete="off" placeholder="Ex. feu rouge, téléphone, 7534…">
         <button id="clear" class="clear hidden" type="button" aria-label="Effacer la recherche">×</button>
       </div>
+      <label class="category-filter subtitle" for="category-filter">
+        Filtrer par catégorie
+        <select id="category-filter" class="category-select">
+          <option value="">Toutes les catégories</option>
+        </select>
+      </label>
     </section>
-    <section id="category-panel" class="categories hidden" aria-label="Catégories"></section>
     <section id="describe-panel" class="hidden">
       <label class="subtitle" for="facts">Décris les faits, sans données personnelles inutiles</label>
       <textarea id="facts" class="facts-input" rows="4" maxlength="2000" placeholder="Ex. Un conducteur grille un feu rouge en tenant son téléphone."></textarea>
@@ -202,10 +205,12 @@
     }
     async function search(query) {
       const id = ++requestId;
-      if (!query.trim()) { results = DATA; $("source").textContent = "échantillon hors ligne"; $("offline-notice").classList.add("hidden"); render(); return; }
+      const selectedCategoryQuery = CATEGORIES.find(([label]) => label === selectedCategory)?.[1] || "";
+      const searchQuery = [query.trim(), selectedCategoryQuery].filter(Boolean).join(" ");
+      if (!searchQuery) { results = DATA; $("source").textContent = "échantillon hors ligne"; $("offline-notice").classList.add("hidden"); render(); return; }
       $("source").textContent = "recherche…";
       try {
-        const response = await fetch(`${API}?q=${encodeURIComponent(query)}&limit=50`, {signal: AbortSignal.timeout(8000)});
+        const response = await fetch(`${API}?q=${encodeURIComponent(searchQuery)}&limit=50`, {signal: AbortSignal.timeout(8000)});
         const responseText = await response.text();
         let data;
         try { data = responseText ? JSON.parse(responseText) : {}; } catch { data = {}; }
@@ -222,7 +227,7 @@
       } catch (error) {
         if (id !== requestId) return;
         console.warn("Recherche NATINFo indisponible, utilisation de l'échantillon local.", error);
-        results = localSearch(query);
+        results = localSearch(searchQuery);
         const reason = error.name === "TimeoutError"
           ? "La requête a expiré."
           : error.message || "Erreur réseau inconnue.";
@@ -282,24 +287,20 @@
       activeTab = tab;
       document.querySelectorAll(".tab").forEach((button) => button.classList.toggle("active", button.dataset.tab === tab));
       $("keyword-panel").classList.toggle("hidden", tab !== "keywords");
-      $("category-panel").classList.toggle("hidden", tab !== "categories");
       $("describe-panel").classList.toggle("hidden", tab !== "describe");
     }
-    $("category-panel").innerHTML = CATEGORIES.map(([label, query]) => `<button class="category" type="button" data-category="${escapeHtml(label)}" data-query="${escapeHtml(query)}">${escapeHtml(label)}</button>`).join("");
-    $("category-panel").addEventListener("click", (event) => {
-      const button = event.target.closest("[data-category]");
-      if (!button) return;
-      selectedCategory = button.dataset.category;
-      document.querySelectorAll(".category").forEach((chip) => chip.classList.toggle("active", chip === button));
-      favoritesOnly = false;
-      search(button.dataset.query);
-    });
+    $("category-filter").innerHTML += CATEGORIES.map(([label]) => `<option value="${escapeHtml(label)}">${escapeHtml(label)}</option>`).join("");
     document.querySelectorAll(".tab").forEach((button) => button.addEventListener("click", () => showTab(button.dataset.tab)));
     $("query").addEventListener("input", () => {
-      selectedCategory = "";
       $("clear").classList.toggle("hidden", !$("query").value);
       clearTimeout(debounce);
       debounce = setTimeout(() => search($("query").value), 300);
+    });
+    $("category-filter").addEventListener("change", (event) => {
+      selectedCategory = event.currentTarget.value;
+      favoritesOnly = false;
+      clearTimeout(debounce);
+      search($("query").value);
     });
     $("clear").addEventListener("click", () => { $("query").value = ""; $("clear").classList.add("hidden"); search(""); });
     $("analyze").addEventListener("click", analyzeFacts);
@@ -333,7 +334,7 @@
       favoritesOnly = false; selectedCategory = ""; $("query").value = ""; $("facts").value = "";
       $("describe-message").textContent = ""; $("describe-error").classList.add("hidden");
       $("clear").classList.add("hidden");
-      document.querySelectorAll(".category").forEach((chip) => chip.classList.remove("active"));
+      $("category-filter").value = "";
       search("");
     });
     const savedTheme = localStorage.getItem("natinf-express-theme");
