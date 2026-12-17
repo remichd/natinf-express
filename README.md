@@ -20,9 +20,9 @@ Vercel redéploiera automatiquement le site à chaque mise à jour de `main`. La
 3. Ajoute `GEMINI_API_KEY` avec la clé, coche **Production**, puis enregistre.
 4. Dans **Deployments**, redéploie le dernier déploiement.
 
-Le modèle par défaut est `gemini-3-flash-preview`. `GEMINI_MODEL` peut le remplacer si nécessaire.
+Le modèle par défaut est `gemini-3-flash-preview`. `GEMINI_MODEL` peut le remplacer si nécessaire. L'analyse produit des mots-clés courts, collecte et dédoublonne les fiches NATINFo, puis demande à Gemini de les reclasser selon les faits. Si le reclassement échoue, l'application conserve un classement lexical de secours. L'ensemble du traitement peut prendre plus longtemps qu'une fonction serverless standard; le dépôt configure une durée maximale Vercel de 60 secondes.
 
-Ne mets jamais la clé dans le code ni dans GitHub. Les faits saisis dans l'onglet « Décrire les faits » sont envoyés à Google Gemini pour générer des mots-clés; NATINFo fournit ensuite les fiches candidates. Les résultats restent des pistes à vérifier, pas un avis juridique.
+Ne mets jamais la clé dans le code ni dans GitHub. Les faits saisis et les fiches candidates compactes sont envoyés à Google Gemini pour générer des mots-clés puis reclasser les résultats. NATINFo fournit les fiches candidates. Les résultats restent des pistes à vérifier, pas un avis juridique.
 
 ## Mise en ligne sur GitHub Pages
 
@@ -35,4 +35,4 @@ GitHub Pages peut toujours servir l'application statique : dans les paramètres 
 
 L'installation nécessite le site publié en HTTPS. Après une première visite, l'interface et l'échantillon embarqué restent accessibles hors ligne; les recherches en direct nécessitent une connexion.
 
-Les données locales sont un échantillon indicatif et ne remplacent pas la consultation des textes officiels. La description des faits utilise Gemini pour proposer des requêtes, puis NATINFo pour renvoyer les fiches candidates.
+Les données locales sont un échantillon indicatif et ne remplacent pas la consultation des textes officiels. La description des faits utilise Gemini et NATINFo pour retrouver et classer des fiches candidates.

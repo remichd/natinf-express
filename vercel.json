@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/natinfo/describe.js": {
+      "maxDuration": 60
+    }
+  }
+}

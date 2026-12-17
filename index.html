@@ -179,7 +179,7 @@
         categorie: Array.isArray(row.categories) ? row.categories.map((category) => typeof category === "string" ? category : category.label || category.nom || category.name || "").filter(Boolean).join(" · ") : row.categorie || row.theme || "",
         texte: [row.definie_par || row.texte_definissant || "", row.reprimee_par || row.texte_reprimant || ""].filter(Boolean).join(" · ") || row.texte || row.article || "",
         points: row.points || 0,
-        justification: row.justification || ""
+        justification: row.justification || row.reason || ""
       };
     }
     function render() {
@@ -260,7 +260,7 @@
         results = Array.isArray(data.results) ? data.results.map(normalizeApiItem) : [];
         favoritesOnly = false;
         messageElement.textContent = data.queries?.length
-          ? `Mots-clés recherchés : ${data.queries.join(" · ")}${data.partial ? " (certaines requêtes NATINFo n'ont pas répondu à temps)" : ""}`
+          ? `Mots-clés recherchés : ${data.queries.join(" · ")}${data.partial ? " (certaines requêtes NATINFo n'ont pas répondu à temps)" : ""}${data.rerankFallback ? " (tri lexical de secours : reclassement IA indisponible)" : ""}`
           : "Aucune piste de recherche générée.";
         render();
       } catch (error) {
