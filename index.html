@@ -44,9 +44,10 @@
     .notice { width:fit-content; max-width:100%; margin:12px auto; padding:9px 13px; color:var(--muted); text-align:center; font-size:12px; }
     .history { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
     .history button,.suggestion,.history-button { padding:5px 9px; color:var(--muted); background:var(--panel); border:1px solid var(--line); border-radius:10px; font-size:11px; }
-    .circumstance-filter { margin:8px 0 14px; padding:9px 11px; background:var(--panel); border:1px solid var(--line); border-radius:12px; }
-    .circumstance-filter summary { color:var(--muted); font-size:12px; cursor:pointer; }
-    .circumstance-options { display:grid; gap:7px; margin-top:9px; }
+    .offense-selector { display:grid; gap:6px; margin:10px 0 14px; padding:12px; background:var(--panel); border:1px solid var(--line); border-radius:14px; }
+    .offense-selector label { color:var(--muted); font-size:12px; font-weight:650; }
+    .offense-selector select { width:100%; min-height:46px; padding:9px 11px; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:10px; }
+    .offense-hint { margin:2px 0 0; color:var(--muted); font-size:12px; }
     .circumstance-option { display:flex; align-items:flex-start; gap:8px; color:var(--text); font-size:12px; }
     .circumstance-option input { margin-top:3px; accent-color:var(--blue); }
     .results-bar { display:flex; justify-content:space-between; align-items:center; margin:8px 2px 10px; color:var(--muted); font-size:12px; }
@@ -117,18 +118,23 @@
         </select>
       </label>
     </section>
-    <details id="circumstance-filter" class="circumstance-filter">
-      <summary>Orienter par circonstances aggravantes</summary>
-      <div id="circumstance-filters" class="circumstance-options"></div>
-    </details>
+    <section id="offense-selector" class="offense-selector hidden" aria-label="Sélection de l'infraction">
+      <label for="offense-select">2. Sélectionner l'infraction à examiner</label>
+      <select id="offense-select">
+        <option value="">Choisir une infraction parmi les résultats…</option>
+      </select>
+      <p class="offense-hint">Les circonstances aggravantes seront affichées après cette sélection.</p>
+    </section>
     <section id="keyword-panel">
+      <p class="offense-hint">1. Recherche l'infraction par mots-clés, NATINF ou article.</p>
       <div class="search">
         <input id="query" type="search" autocomplete="off" placeholder="Mots-clés, NATINF ou article (ex. R.412-6-1)">
         <button id="clear" class="clear hidden" type="button" aria-label="Effacer la recherche">×</button>
       </div>
     </section>
     <section id="describe-panel" class="hidden">
-      <label class="subtitle" for="facts">Décris les faits, sans données personnelles inutiles</label>
+      <p class="offense-hint">1. Décris les faits, sans données personnelles inutiles.</p>
+      <label class="subtitle" for="facts">Description des faits</label>
       <textarea id="facts" class="facts-input" rows="4" maxlength="2000" placeholder="Ex. Un conducteur utilise son téléphone en conduisant."></textarea>
       <p class="subtitle">Recherche locale instantanée, sans envoi de tes faits.</p>
     </section>

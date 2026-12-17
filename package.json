@@ -5,6 +5,6 @@
   "scripts": {
     "build": "node scripts/build-data.js && node --test tests/*.test.js",
     "build:offline": "node scripts/build-data.js --skip-taxonomy",
-    "test": "npm run build:offline && node --test tests/*.test.js"
+    "test": "npm run build:offline && node --check app.js && node --test tests/*.test.js"
   }
 }
