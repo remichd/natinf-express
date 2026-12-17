@@ -4,6 +4,7 @@ const MAX_QUERIES = 5;
 const MAX_CANDIDATES = 40;
 const MAX_RERANK_CANDIDATES = 20;
 const MAX_RESULTS = 8;
+const GEMINI_RERANK_TIMEOUT_MS = 20000;
 
 function sanitizeErrorMessage(value) {
   return String(value || "")
@@ -13,7 +14,7 @@ function sanitizeErrorMessage(value) {
     .slice(0, 240);
 }
 
-async function callGemini(payload, apiKey) {
+async function callGemini(payload, apiKey, timeoutMs = 7000) {
   const url = new URL(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`);
   url.searchParams.set("key", apiKey);
 
@@ -21,7 +22,7 @@ async function callGemini(payload, apiKey) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(7000)
+    signal: AbortSignal.timeout(timeoutMs)
   });
 
   if (!response.ok) {
@@ -208,7 +209,7 @@ async function geminiRerank(facts, candidates, apiKey) {
         propertyOrdering: ["results"]
       }
     }
-  }, apiKey);
+  }, apiKey, GEMINI_RERANK_TIMEOUT_MS);
 
   if (!Array.isArray(response.results)) throw new Error("Gemini returned an invalid reranking response");
   const candidatesByCode = new Map(candidates.map((candidate) => [getCandidateCode(candidate), candidate]));
@@ -297,7 +298,9 @@ module.exports = async function handler(req, res) {
       results = await geminiRerank(facts.trim(), candidates, apiKey);
     } catch (error) {
       rerankFallback = true;
-      rerankError = sanitizeErrorMessage(error.message) || "Erreur inconnue pendant le reclassement Gemini.";
+      rerankError = error.name === "TimeoutError"
+        ? `Gemini n'a pas répondu en ${GEMINI_RERANK_TIMEOUT_MS / 1000} secondes.`
+        : sanitizeErrorMessage(error.message) || "Erreur inconnue pendant le reclassement Gemini.";
       if (error.status) rerankError = `HTTP ${error.status} — ${rerankError}`;
       console.error("NATINFo facts reranking failed:", rerankError);
       results = lexicalFallback(candidates);
