@@ -34,8 +34,9 @@
     .tab { flex:1; padding:8px 5px; border-color:transparent; color:var(--muted); font-size:12px; font-weight:650; }
     .tab.active { background:var(--bg); color:var(--text); border-color:var(--line); }
     .search { position:relative; margin-bottom:14px; }
-    input[type=search] { width:100%; min-height:50px; padding:12px 42px 12px 14px; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:16px; outline:none; }
-    input:focus { border-color:#3b82f6; box-shadow:0 0 0 3px #2563eb30; }
+    input[type=search],.facts-input { width:100%; min-height:50px; padding:12px 14px; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:16px; outline:none; }
+    .facts-input { min-height:110px; resize:vertical; }
+    input:focus,.facts-input:focus { border-color:#3b82f6; box-shadow:0 0 0 3px #2563eb30; }
     .clear { position:absolute; right:8px; top:6px; width:38px; height:38px; border:0; background:transparent; color:var(--muted); font-size:20px; }
     .categories { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
     .category { padding:8px 11px; color:var(--muted); font-size:12px; font-weight:650; }
@@ -48,6 +49,7 @@
     .nature { margin-left:6px; padding:3px 7px; color:#fbbf24; background:#78350f44; border-radius:7px; font-size:11px; font-weight:700; }
     .favorite { border:0; background:none; color:#f59e0b; font-size:23px; }
     .card h2 { margin:9px 0 0; font-size:14px; line-height:1.45; }
+    .justification { margin:9px 0 0; padding:9px; color:var(--muted); background:var(--chip); border-radius:10px; font-size:12px; }
     .card-meta { flex-wrap:wrap; gap:7px; margin-top:10px; color:var(--muted); font-size:12px; }
     .legal { padding:3px 6px; color:var(--text); background:color-mix(in srgb,var(--line) 75%,transparent); border-radius:6px; font-family:ui-monospace,monospace; }
     .card-actions { gap:8px; margin-top:12px; padding-top:11px; border-top:1px solid var(--line); }
@@ -93,11 +95,12 @@
     </section>
     <section id="category-panel" class="categories hidden" aria-label="Catégories"></section>
     <section id="describe-panel" class="hidden">
-      <div class="search">
-        <input id="facts" type="search" autocomplete="off" placeholder="Décrivez les faits : feu rouge, téléphone…">
-        <button id="analyze" class="primary" type="button">Rechercher dans l'échantillon</button>
-      </div>
-      <p class="subtitle">Suggestions par mots-clés uniquement, pas une analyse juridique automatisée. Vérifiez chaque résultat dans une source officielle.</p>
+      <label class="subtitle" for="facts">Décris les faits, sans données personnelles inutiles</label>
+      <textarea id="facts" class="facts-input" rows="4" maxlength="2000" placeholder="Ex. Un conducteur grille un feu rouge en tenant son téléphone."></textarea>
+      <button id="analyze" class="primary" type="button">Analyser avec l'IA</button>
+      <p class="notice">La description sera envoyée à Google Gemini pour suggérer des mots-clés, puis les résultats seront recherchés dans NATINFo. Les pistes sont indicatives : vérifie les textes officiels.</p>
+      <p id="describe-message" class="subtitle" role="status"></p>
+      <p id="describe-error" class="notice hidden" role="alert"></p>
     </section>
     <div class="results-bar"><span><strong id="count">0</strong> résultat(s) <span id="filter-label"></span></span><button id="reset" class="hidden" type="button">Réinitialiser</button></div>
     <main id="results" class="results" aria-live="polite"></main>
@@ -168,13 +171,17 @@
       const words = norm(query).trim().split(/\s+/).filter(Boolean);
       return DATA.filter((item) => words.every((word) => norm(Object.values(item).join(" ")).includes(word)));
     };
-    const describeSearch = (query) => {
-      const words = norm(query).trim().split(/\s+/).filter(Boolean);
-      return DATA.map((item) => ({item, score:words.filter((word) => norm(Object.values(item).join(" ")).includes(word)).length}))
-        .filter((match) => match.score > 0)
-        .sort((a, b) => b.score - a.score)
-        .map((match) => match.item);
-    };
+    function normalizeApiItem(row) {
+      return {
+        natinf: row.numero_natinf || row.numero || row.num_natinf || row.natinf || row.code || row.id || "N/A",
+        libelle: row.qualification_infraction || row.libelle || row.qualification || row.titre || row.designation || "Qualification non renseignée",
+        nature: row.nature_infraction || row.nature_code || row.nature || row.classe || row.type || "Infraction",
+        categorie: Array.isArray(row.categories) ? row.categories.map((category) => typeof category === "string" ? category : category.label || category.nom || category.name || "").filter(Boolean).join(" · ") : row.categorie || row.theme || "",
+        texte: [row.definie_par || row.texte_definissant || "", row.reprimee_par || row.texte_reprimant || ""].filter(Boolean).join(" · ") || row.texte || row.article || "",
+        points: row.points || 0,
+        justification: row.justification || ""
+      };
+    }
     function render() {
       const displayed = favoritesOnly ? favorites : results;
       $("count").textContent = displayed.length;
@@ -187,6 +194,7 @@
           <div class="card-top"><div><span class="code">${escapeHtml(code)}</span><span class="nature">${escapeHtml(item.nature || "Infraction")}</span></div>
           <button class="favorite" type="button" data-favorite="${escapeHtml(code)}" aria-label="${isFav ? "Retirer des" : "Ajouter aux"} favoris">${isFav ? "★" : "☆"}</button></div>
           <h2>${escapeHtml(item.libelle || "Qualification non renseignée")}</h2>
+          ${item.justification ? `<p class="justification"><strong>Pourquoi cette piste :</strong> ${escapeHtml(item.justification)}</p>` : ""}
           <div class="card-meta">${item.categorie ? `<span>${escapeHtml(item.categorie)}</span>` : ""}${item.texte ? `<span class="legal">${escapeHtml(item.texte)}</span>` : ""}${Number(item.points) > 0 ? `<span>−${escapeHtml(item.points)} pt${Number(item.points) > 1 ? "s" : ""}</span>` : ""}</div>
           <div class="card-actions"><button class="action-button" type="button" data-copy="${escapeHtml(code)}">Copier NATINF</button><button class="action-button" type="button" data-copy="${escapeHtml(`NATINF ${code} - ${item.libelle}${item.texte ? ` (${item.texte})` : ""}`)}">Copier la fiche</button></div>
         </article>`;
@@ -206,14 +214,7 @@
         const data = await response.json();
         if (id !== requestId) return;
         const rows = Array.isArray(data) ? data : data.results || data.data || data.items || [];
-        results = rows.map((row) => ({
-          natinf: row.numero_natinf || row.numero || row.num_natinf || row.natinf || row.code || row.id || "N/A",
-          libelle: row.qualification_infraction || row.libelle || row.qualification || row.titre || row.designation || "Qualification non renseignée",
-          nature: row.nature_infraction || row.nature_code || row.nature || row.classe || row.type || "Infraction",
-          categorie: Array.isArray(row.categories) ? row.categories.map((category) => typeof category === "string" ? category : category.label || category.nom || category.name || "").filter(Boolean).join(" · ") : row.categorie || row.theme || "",
-          texte: [row.definie_par || row.texte_definissant || "", row.reprimee_par || row.texte_reprimant || ""].filter(Boolean).join(" · ") || row.texte || row.article || "",
-          points: row.points || 0
-        }));
+        results = rows.map(normalizeApiItem);
         $("source").textContent = "NATINFo en direct";
         $("offline-notice").classList.add("hidden");
       } catch (error) {
@@ -227,6 +228,46 @@
         $("offline-notice").classList.remove("hidden");
       }
       render();
+    }
+    async function analyzeFacts() {
+      const button = $("analyze");
+      const errorElement = $("describe-error");
+      const messageElement = $("describe-message");
+      const facts = $("facts").value.trim();
+      errorElement.classList.add("hidden");
+      messageElement.textContent = "";
+      if (!facts) {
+        errorElement.textContent = "Décris les faits avant de lancer l’analyse.";
+        errorElement.classList.remove("hidden");
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent = "Analyse en cours…";
+      requestId++;
+      favoritesOnly = false;
+      results = [];
+      messageElement.textContent = "Gemini analyse la description et recherche des fiches dans NATINFo…";
+      render();
+      try {
+        const response = await fetch("/api/natinfo/describe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ facts })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || `Erreur HTTP ${response.status}`);
+        results = Array.isArray(data.results) ? data.results.map(normalizeApiItem) : [];
+        favoritesOnly = false;
+        messageElement.textContent = data.queries?.length ? `Mots-clés recherchés : ${data.queries.join(" · ")}` : "Aucune piste de recherche générée.";
+        render();
+      } catch (error) {
+        errorElement.textContent = error.message || "L’analyse IA est indisponible.";
+        errorElement.classList.remove("hidden");
+      } finally {
+        button.disabled = false;
+        button.textContent = "Analyser avec l'IA";
+      }
     }
     function showTab(tab) {
       activeTab = tab;
@@ -252,8 +293,8 @@
       debounce = setTimeout(() => search($("query").value), 300);
     });
     $("clear").addEventListener("click", () => { $("query").value = ""; $("clear").classList.add("hidden"); search(""); });
-    $("analyze").addEventListener("click", () => { results = describeSearch($("facts").value); favoritesOnly = false; render(); });
-    $("facts").addEventListener("keydown", (event) => { if (event.key === "Enter") $("analyze").click(); });
+    $("analyze").addEventListener("click", analyzeFacts);
+    $("facts").addEventListener("keydown", (event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) analyzeFacts(); });
     $("results").addEventListener("click", async (event) => {
       const fav = event.target.closest("[data-favorite]");
       if (fav) {
@@ -281,6 +322,7 @@
     });
     $("reset").addEventListener("click", () => {
       favoritesOnly = false; selectedCategory = ""; $("query").value = ""; $("facts").value = "";
+      $("describe-message").textContent = ""; $("describe-error").classList.add("hidden");
       $("clear").classList.add("hidden");
       document.querySelectorAll(".category").forEach((chip) => chip.classList.remove("active"));
       search("");

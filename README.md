@@ -11,7 +11,16 @@ GitHub Pages ne peut pas appeler directement l'API NATINFo depuis le navigateur,
 3. Garde le preset **Other** et les réglages par défaut, puis clique **Deploy**.
 4. Ouvre l'adresse `*.vercel.app` fournie par Vercel. C'est cette adresse qu'il faut utiliser sur le téléphone pour bénéficier de la recherche en direct.
 
-Vercel redéploiera automatiquement le site à chaque mise à jour de `main`. Aucun secret ni clé NATINFo n'est requis pour cette recherche publique.
+Vercel redéploiera automatiquement le site à chaque mise à jour de `main`. La recherche NATINFo simple ne demande aucune clé.
+
+### Activer « Décrire les faits » avec Gemini
+
+1. Crée une clé Gemini dans [Google AI Studio](https://aistudio.google.com/apikey).
+2. Dans Vercel, ouvre le projet, puis **Settings → Environment Variables**.
+3. Ajoute `GEMINI_API_KEY` avec la clé, coche **Production**, puis enregistre.
+4. Dans **Deployments**, redéploie le dernier déploiement.
+
+Ne mets jamais la clé dans le code ni dans GitHub. Les faits saisis dans l'onglet « Décrire les faits » sont envoyés à Google Gemini pour générer des mots-clés; NATINFo fournit ensuite les fiches candidates. Les résultats restent des pistes à vérifier, pas un avis juridique.
 
 ## Mise en ligne sur GitHub Pages
 
@@ -24,4 +33,4 @@ GitHub Pages peut toujours servir l'application statique : dans les paramètres 
 
 L'installation nécessite le site publié en HTTPS. Après une première visite, l'interface et l'échantillon embarqué restent accessibles hors ligne; les recherches en direct nécessitent une connexion.
 
-Les données locales sont un échantillon indicatif et ne remplacent pas la consultation des textes officiels. Les suggestions par description utilisent uniquement une recherche par mots-clés.
+Les données locales sont un échantillon indicatif et ne remplacent pas la consultation des textes officiels. La description des faits utilise Gemini pour proposer des requêtes, puis NATINFo pour renvoyer les fiches candidates.
