@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="fr" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#020617">
+  <meta name="description" content="Recherche mobile d'infractions NATINF, avec accès aux favoris et à un échantillon hors ligne.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="NATINF Express">
+  <title>NATINF Express</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon-180.png">
+  <style>
+    :root { color-scheme: dark; --bg:#020617; --panel:#0f172a; --text:#f1f5f9; --muted:#94a3b8; --line:#1e293b; --blue:#2563eb; --chip:#172554; }
+    :root.light { color-scheme:light; --bg:#f8fafc; --panel:#fff; --text:#0f172a; --muted:#64748b; --line:#e2e8f0; --blue:#2563eb; --chip:#eff6ff; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; padding:0 16px calc(24px + env(safe-area-inset-bottom)); background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; transition:background .2s,color .2s; }
+    button,input { font:inherit; }
+    button { color:inherit; cursor:pointer; }
+    .app { max-width:760px; margin:auto; }
+    header { position:sticky; top:0; z-index:2; margin:0 -16px 18px; padding:calc(10px + env(safe-area-inset-top)) 16px 12px; background:color-mix(in srgb,var(--bg) 92%,transparent); backdrop-filter:blur(14px); border-bottom:1px solid var(--line); }
+    .top,.brand,.actions,.tabs,.card-top,.card-meta,.card-actions,.row { display:flex; align-items:center; }
+    .top,.card-top { justify-content:space-between; gap:10px; }
+    .brand { min-width:0; gap:10px; }
+    .logo { display:grid; place-items:center; width:42px; height:42px; flex:none; border-radius:14px; color:white; background:var(--blue); font-size:22px; }
+    h1 { margin:0; font-size:17px; line-height:1.15; }
+    .subtitle { margin:4px 0 0; color:var(--muted); font-size:12px; }
+    .actions { gap:6px; }
+    .icon-button,.tab,.category,.action-button,.primary { border:1px solid var(--line); background:var(--panel); border-radius:12px; }
+    .icon-button { min-width:42px; height:42px; font-size:18px; }
+    .tabs { gap:5px; margin-top:12px; padding:4px; background:var(--panel); border:1px solid var(--line); border-radius:15px; }
+    .tab { flex:1; padding:8px 5px; border-color:transparent; color:var(--muted); font-size:12px; font-weight:650; }
+    .tab.active { background:var(--bg); color:var(--text); border-color:var(--line); }
+    .search { position:relative; margin-bottom:14px; }
+    input[type=search] { width:100%; min-height:50px; padding:12px 42px 12px 14px; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:16px; outline:none; }
+    input:focus { border-color:#3b82f6; box-shadow:0 0 0 3px #2563eb30; }
+    .clear { position:absolute; right:8px; top:6px; width:38px; height:38px; border:0; background:transparent; color:var(--muted); font-size:20px; }
+    .categories { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+    .category { padding:8px 11px; color:var(--muted); font-size:12px; font-weight:650; }
+    .category.active { color:white; background:var(--blue); border-color:var(--blue); }
+    .notice { margin:0 0 14px; padding:10px 12px; color:#fcd34d; background:#78350f44; border:1px solid #92400e; border-radius:13px; font-size:12px; }
+    .results-bar { display:flex; justify-content:space-between; align-items:center; margin:6px 2px 10px; color:var(--muted); font-size:12px; }
+    .results { display:grid; gap:10px; }
+    .card,.empty,.install-content { padding:15px; background:var(--panel); border:1px solid var(--line); border-radius:17px; }
+    .code { padding:4px 8px; color:white; background:var(--blue); border-radius:8px; font-size:12px; font-weight:800; }
+    .nature { margin-left:6px; padding:3px 7px; color:#fbbf24; background:#78350f44; border-radius:7px; font-size:11px; font-weight:700; }
+    .favorite { border:0; background:none; color:#f59e0b; font-size:23px; }
+    .card h2 { margin:9px 0 0; font-size:14px; line-height:1.45; }
+    .card-meta { flex-wrap:wrap; gap:7px; margin-top:10px; color:var(--muted); font-size:12px; }
+    .legal { padding:3px 6px; color:var(--text); background:color-mix(in srgb,var(--line) 75%,transparent); border-radius:6px; font-family:ui-monospace,monospace; }
+    .card-actions { gap:8px; margin-top:12px; padding-top:11px; border-top:1px solid var(--line); }
+    .action-button { flex:1; padding:8px 6px; font-size:12px; }
+    .empty { padding:28px 14px; color:var(--muted); text-align:center; font-size:13px; }
+    .hidden { display:none !important; }
+    .modal { position:fixed; inset:0; z-index:5; display:grid; align-items:end; padding:16px; background:#020617aa; }
+    .install-content { width:min(100%,480px); margin:auto; padding:18px; }
+    .install-content h2 { margin:0 0 8px; font-size:18px; }
+    .install-content p,.install-content li { color:var(--muted); font-size:13px; }
+    .install-content ol { padding-left:22px; }
+    .primary { width:100%; padding:11px; margin-top:8px; color:#fff; background:var(--blue); border-color:var(--blue); font-weight:700; }
+    @media(min-width:600px) { body { padding-top:20px; } header { top:0; } .modal { align-items:center; } }
+    @media(max-width:370px) { .icon-button { min-width:37px; } .tabs { gap:2px; } .tab { font-size:11px; } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="top">
+        <div class="brand">
+          <div class="logo" aria-hidden="true">✓</div>
+          <div><h1>NATINF Express</h1><p class="subtitle">Recherche d'infractions · <span id="source">échantillon hors ligne</span></p></div>
+        </div>
+        <div class="actions">
+          <button class="icon-button" id="favorites-toggle" type="button" aria-label="Afficher les favoris" title="Favoris">☆</button>
+          <button class="icon-button" id="install-open" type="button" aria-label="Installer ou partager" title="Installer / partager">↥</button>
+          <button class="icon-button" id="theme-toggle" type="button" aria-label="Changer le thème" title="Changer le thème">☼</button>
+        </div>
+      </div>
+      <nav class="tabs" aria-label="Modes de recherche">
+        <button class="tab active" data-tab="keywords" type="button">Mots-clés</button>
+        <button class="tab" data-tab="categories" type="button">Catégories</button>
+        <button class="tab" data-tab="describe" type="button">Décrire les faits</button>
+      </nav>
+    </header>
+    <p id="offline-notice" class="notice hidden" role="status">API indisponible : les recherches utilisent l'échantillon embarqué. Connectez-vous pour consulter NATINFo en direct.</p>
+    <section id="keyword-panel">
+      <div class="search">
+        <input id="query" type="search" autocomplete="off" placeholder="Ex. feu rouge, téléphone, 7534…">
+        <button id="clear" class="clear hidden" type="button" aria-label="Effacer la recherche">×</button>
+      </div>
+    </section>
+    <section id="category-panel" class="categories hidden" aria-label="Catégories"></section>
+    <section id="describe-panel" class="hidden">
+      <div class="search">
+        <input id="facts" type="search" autocomplete="off" placeholder="Décrivez les faits : feu rouge, téléphone…">
+        <button id="analyze" class="primary" type="button">Rechercher dans l'échantillon</button>
+      </div>
+      <p class="subtitle">Suggestions par mots-clés uniquement, pas une analyse juridique automatisée. Vérifiez chaque résultat dans une source officielle.</p>
+    </section>
+    <div class="results-bar"><span><strong id="count">0</strong> résultat(s) <span id="filter-label"></span></span><button id="reset" class="hidden" type="button">Réinitialiser</button></div>
+    <main id="results" class="results" aria-live="polite"></main>
+  </div>
+  <div id="install-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="install-title">
+    <div class="install-content">
+      <div class="row" style="justify-content:space-between"><h2 id="install-title">Installer NATINF Express</h2><button id="install-close" class="icon-button" type="button" aria-label="Fermer">×</button></div>
+      <div id="native-install" class="hidden"><p>Ajoutez l'application à votre écran d'accueil pour l'ouvrir comme une app.</p><button id="install-button" class="primary" type="button">Installer l'application</button></div>
+      <div id="ios-install"><p><strong>Sur iPhone ou iPad</strong></p><ol><li>Ouvrez cette page dans Safari.</li><li>Touchez le bouton Partager.</li><li>Choisissez « Sur l'écran d'accueil », puis « Ajouter ».</li></ol></div>
+      <p>Sur Android, ouvrez le menu du navigateur et choisissez « Installer l'application » ou « Ajouter à l'écran d'accueil ».</p>
+      <p>La page doit être hébergée sur une adresse HTTPS pour permettre l'installation.</p>
+      <button id="share-button" class="primary" type="button">Partager / copier le lien</button>
+    </div>
+  </div>
+  <script>
+    "use strict";
+    const API = "https://natinfo.app/api/natinfo/search/";
+    const DATA = [
+      {natinf:"7534",libelle:"Inobservation par conducteur de véhicule de l'arrêt imposé par un feu rouge",categorie:"Circulation routière",nature:"C4",texte:"R.412-30 du Code de la route",points:4},
+      {natinf:"26896",libelle:"Usage d'un téléphone tenu en main par le conducteur d'un véhicule en circulation",categorie:"Circulation routière",nature:"C4",texte:"R.412-6-1 du Code de la route",points:3},
+      {natinf:"23836",libelle:"Excès de vitesse inférieur à 20 km/h (vitesse maximale autorisée supérieure à 50 km/h)",categorie:"Circulation routière",nature:"C3",texte:"R.413-14 du Code de la route",points:1},
+      {natinf:"23837",libelle:"Excès de vitesse inférieur à 20 km/h (vitesse maximale autorisée inférieure ou égale à 50 km/h)",categorie:"Circulation routière",nature:"C4",texte:"R.413-14 du Code de la route",points:1},
+      {natinf:"21527",libelle:"Excès de vitesse d'au moins 20 km/h et inférieur à 30 km/h",categorie:"Circulation routière",nature:"C4",texte:"R.413-14 du Code de la route",points:2},
+      {natinf:"21528",libelle:"Excès de vitesse d'au moins 30 km/h et inférieur à 40 km/h",categorie:"Circulation routière",nature:"C4",texte:"R.413-14 du Code de la route",points:3},
+      {natinf:"21529",libelle:"Excès de vitesse d'au moins 40 km/h et inférieur à 50 km/h",categorie:"Circulation routière",nature:"C4",texte:"R.413-14 du Code de la route",points:4},
+      {natinf:"21524",libelle:"Excès de vitesse égal ou supérieur à 50 km/h",categorie:"Circulation routière",nature:"C5",texte:"R.413-14-1 du Code de la route",points:6},
+      {natinf:"7531",libelle:"Inobservation par conducteur de l'arrêt imposé par un panneau stop",categorie:"Circulation routière",nature:"C4",texte:"R.415-6 du Code de la route",points:4},
+      {natinf:"7540",libelle:"Conduite d'un véhicule sans port de la ceinture de sécurité",categorie:"Circulation routière",nature:"C4",texte:"R.412-1 du Code de la route",points:3},
+      {natinf:"7559",libelle:"Circulation en sens interdit",categorie:"Circulation routière",nature:"C4",texte:"R.412-28 du Code de la route",points:4},
+      {natinf:"32639",libelle:"Conduite d'un véhicule sans assurance",categorie:"Circulation routière",nature:"Délit",texte:"L.324-2 du Code de la route",points:0},
+      {natinf:"32638",libelle:"Conduite d'un véhicule sans permis de conduire",categorie:"Circulation routière",nature:"Délit",texte:"L.221-2 du Code de la route",points:0},
+      {natinf:"7456",libelle:"Refus d'obtempérer à une sommation de s'arrêter",categorie:"Circulation routière",nature:"Délit",texte:"L.233-1 du Code de la route",points:6},
+      {natinf:"6066",libelle:"Usage illicite de stupéfiants",categorie:"Stupéfiants",nature:"Délit",texte:"L.3421-1 du Code de la santé publique",points:0},
+      {natinf:"11079",libelle:"Conduite d'un véhicule après usage de stupéfiants",categorie:"Stupéfiants",nature:"Délit",texte:"L.235-1 du Code de la route",points:6},
+      {natinf:"6068",libelle:"Détention non autorisée de stupéfiants",categorie:"Stupéfiants",nature:"Délit",texte:"222-37 du Code pénal",points:0},
+      {natinf:"11367",libelle:"Conduite sous l'empire d'un état alcoolique (taux contraventionnel)",categorie:"Alcoolémie",nature:"C4",texte:"R.234-1 du Code de la route",points:6},
+      {natinf:"242",libelle:"Conduite d'un véhicule sous l'empire d'un état alcoolique (taux délictuel)",categorie:"Alcoolémie",nature:"Délit",texte:"L.234-1 du Code de la route",points:6},
+      {natinf:"260",libelle:"Ivresse publique et manifeste (IPM)",categorie:"Alcoolémie",nature:"C2",texte:"R.3353-1 du Code de la santé publique",points:0},
+      {natinf:"11484",libelle:"Outrage à une personne dépositaire de l'autorité publique",categorie:"Outrage / Rébellion",nature:"Délit",texte:"433-5 du Code pénal",points:0},
+      {natinf:"11488",libelle:"Rébellion envers une personne dépositaire de l'autorité publique",categorie:"Outrage / Rébellion",nature:"Délit",texte:"433-6 du Code pénal",points:0},
+      {natinf:"11373",libelle:"Violences volontaires sans incapacité totale de travail (ITT inférieure ou égale à 8 jours)",categorie:"Violences",nature:"C4",texte:"R.624-1 du Code pénal",points:0},
+      {natinf:"7151",libelle:"Vol simple",categorie:"Vol / Atteinte aux biens",nature:"Délit",texte:"311-1 et 311-3 du Code pénal",points:0},
+      {natinf:"11358",libelle:"Dégradation légère d'un bien appartenant à autrui",categorie:"Vol / Atteinte aux biens",nature:"C5",texte:"R.635-1 du Code pénal",points:0},
+      {natinf:"12316",libelle:"Bruits ou tapages injurieux ou nocturnes troublant la tranquillité d'autrui",categorie:"Bruit / Nuisances",nature:"C3",texte:"R.623-2 du Code pénal",points:0},
+      {natinf:"7588",libelle:"Arrêt ou stationnement très gênant d'un véhicule motorisé",categorie:"Stationnement",nature:"C4",texte:"R.417-11 du Code de la route",points:0},
+      {natinf:"29455",libelle:"Port sans motif légitime d'une arme de catégorie D",categorie:"Armes",nature:"Délit",texte:"L.317-8 du Code de la sécurité intérieure",points:0}
+    ];
+    const CATEGORIES = [
+      ["Circulation routière","circulation"],["Stupéfiants","stupéfiants"],["Alcoolémie","alcool"],
+      ["Violences","violences"],["Vol / Atteinte aux biens","vol"],["Stationnement","stationnement"],
+      ["Armes","arme"],["Outrage / Rébellion","outrage"],["Bruit / Nuisances","tapage"]
+    ];
+    const $ = (id) => document.getElementById(id);
+    const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+    let results = DATA;
+    let selectedCategory = "";
+    let favoritesOnly = false;
+    let activeTab = "keywords";
+    let requestId = 0;
+    let debounce;
+    let deferredInstall;
+    let favorites = [];
+    try { favorites = JSON.parse(localStorage.getItem("natinf-express-favorites") || "[]"); } catch (error) { console.warn("Favoris illisibles", error); }
+    if (!Array.isArray(favorites)) favorites = [];
+    const favoriteSet = () => new Set(favorites.map((item) => String(item.natinf)));
+    const norm = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const localSearch = (query) => {
+      const words = norm(query).trim().split(/\s+/).filter(Boolean);
+      return DATA.filter((item) => words.every((word) => norm(Object.values(item).join(" ")).includes(word)));
+    };
+    const describeSearch = (query) => {
+      const words = norm(query).trim().split(/\s+/).filter(Boolean);
+      return DATA.map((item) => ({item, score:words.filter((word) => norm(Object.values(item).join(" ")).includes(word)).length}))
+        .filter((match) => match.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .map((match) => match.item);
+    };
+    function render() {
+      const displayed = favoritesOnly ? favorites : results;
+      $("count").textContent = displayed.length;
+      $("filter-label").textContent = favoritesOnly ? " · Favoris" : selectedCategory ? ` · ${selectedCategory}` : "";
+      $("reset").classList.toggle("hidden", !favoritesOnly && !selectedCategory && !$("query").value && !$("facts").value);
+      $("results").innerHTML = displayed.length ? displayed.map((item) => {
+        const code = String(item.natinf || "N/A");
+        const isFav = favoriteSet().has(code);
+        return `<article class="card">
+          <div class="card-top"><div><span class="code">${escapeHtml(code)}</span><span class="nature">${escapeHtml(item.nature || "Infraction")}</span></div>
+          <button class="favorite" type="button" data-favorite="${escapeHtml(code)}" aria-label="${isFav ? "Retirer des" : "Ajouter aux"} favoris">${isFav ? "★" : "☆"}</button></div>
+          <h2>${escapeHtml(item.libelle || "Qualification non renseignée")}</h2>
+          <div class="card-meta">${item.categorie ? `<span>${escapeHtml(item.categorie)}</span>` : ""}${item.texte ? `<span class="legal">${escapeHtml(item.texte)}</span>` : ""}${Number(item.points) > 0 ? `<span>−${escapeHtml(item.points)} pt${Number(item.points) > 1 ? "s" : ""}</span>` : ""}</div>
+          <div class="card-actions"><button class="action-button" type="button" data-copy="${escapeHtml(code)}">Copier NATINF</button><button class="action-button" type="button" data-copy="${escapeHtml(`NATINF ${code} - ${item.libelle}${item.texte ? ` (${item.texte})` : ""}`)}">Copier la fiche</button></div>
+        </article>`;
+      }).join("") : `<div class="empty">${favoritesOnly ? "Aucun favori enregistré." : "Aucune infraction trouvée. Essayez un autre terme."}</div>`;
+    }
+    async function search(query) {
+      const id = ++requestId;
+      if (!query.trim()) { results = DATA; $("source").textContent = "échantillon hors ligne"; $("offline-notice").classList.add("hidden"); render(); return; }
+      $("source").textContent = "recherche…";
+      try {
+        const response = await fetch(`${API}?q=${encodeURIComponent(query)}`, {signal: AbortSignal.timeout(8000)});
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (id !== requestId) return;
+        const rows = Array.isArray(data) ? data : data.results || data.data || data.items || [];
+        results = rows.map((row) => ({
+          natinf: row.numero || row.num_natinf || row.natinf || row.code || row.id || "N/A",
+          libelle: row.libelle || row.qualification || row.titre || row.designation || "Qualification non renseignée",
+          nature: row.nature || row.nature_infraction || row.classe || row.type || "Infraction",
+          categorie: row.categorie || row.theme || "",
+          texte: [row.definie_par || row.texte_definissant || "", row.reprimee_par || row.texte_reprimant || ""].filter(Boolean).join(" · ") || row.texte || row.article || "",
+          points: row.points || 0
+        }));
+        $("source").textContent = "NATINFo en direct";
+        $("offline-notice").classList.add("hidden");
+      } catch (error) {
+        if (id !== requestId) return;
+        console.warn("Recherche NATINFo indisponible, utilisation de l'échantillon local.", error);
+        results = localSearch(query);
+        $("source").textContent = "échantillon hors ligne";
+        $("offline-notice").classList.remove("hidden");
+      }
+      render();
+    }
+    function showTab(tab) {
+      activeTab = tab;
+      document.querySelectorAll(".tab").forEach((button) => button.classList.toggle("active", button.dataset.tab === tab));
+      $("keyword-panel").classList.toggle("hidden", tab !== "keywords");
+      $("category-panel").classList.toggle("hidden", tab !== "categories");
+      $("describe-panel").classList.toggle("hidden", tab !== "describe");
+    }
+    $("category-panel").innerHTML = CATEGORIES.map(([label, query]) => `<button class="category" type="button" data-category="${escapeHtml(label)}" data-query="${escapeHtml(query)}">${escapeHtml(label)}</button>`).join("");
+    $("category-panel").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-category]");
+      if (!button) return;
+      selectedCategory = button.dataset.category;
+      document.querySelectorAll(".category").forEach((chip) => chip.classList.toggle("active", chip === button));
+      favoritesOnly = false;
+      search(button.dataset.query);
+    });
+    document.querySelectorAll(".tab").forEach((button) => button.addEventListener("click", () => showTab(button.dataset.tab)));
+    $("query").addEventListener("input", () => {
+      selectedCategory = "";
+      $("clear").classList.toggle("hidden", !$("query").value);
+      clearTimeout(debounce);
+      debounce = setTimeout(() => search($("query").value), 300);
+    });
+    $("clear").addEventListener("click", () => { $("query").value = ""; $("clear").classList.add("hidden"); search(""); });
+    $("analyze").addEventListener("click", () => { results = describeSearch($("facts").value); favoritesOnly = false; render(); });
+    $("facts").addEventListener("keydown", (event) => { if (event.key === "Enter") $("analyze").click(); });
+    $("results").addEventListener("click", async (event) => {
+      const fav = event.target.closest("[data-favorite]");
+      if (fav) {
+        const code = fav.dataset.favorite;
+        const index = favorites.findIndex((item) => String(item.natinf) === code);
+        if (index >= 0) favorites.splice(index, 1);
+        else favorites.unshift(results.find((item) => String(item.natinf) === code) || DATA.find((item) => String(item.natinf) === code));
+        favorites = favorites.filter(Boolean);
+        localStorage.setItem("natinf-express-favorites", JSON.stringify(favorites));
+        render();
+      }
+      const copy = event.target.closest("[data-copy]");
+      if (copy) {
+        try { await navigator.clipboard.writeText(copy.dataset.copy); }
+        catch { const input = document.createElement("textarea"); input.value = copy.dataset.copy; document.body.append(input); input.select(); document.execCommand("copy"); input.remove(); }
+        copy.textContent = "Copié !";
+        setTimeout(() => { if (copy.isConnected) copy.textContent = copy.dataset.copy.startsWith("NATINF ") ? "Copier la fiche" : "Copier NATINF"; }, 1200);
+      }
+    });
+    $("favorites-toggle").addEventListener("click", (event) => {
+      favoritesOnly = !favoritesOnly;
+      event.currentTarget.textContent = favoritesOnly ? "★" : "☆";
+      if (favoritesOnly && activeTab === "describe") showTab("keywords");
+      render();
+    });
+    $("reset").addEventListener("click", () => {
+      favoritesOnly = false; selectedCategory = ""; $("query").value = ""; $("facts").value = "";
+      $("clear").classList.add("hidden");
+      document.querySelectorAll(".category").forEach((chip) => chip.classList.remove("active"));
+      search("");
+    });
+    const savedTheme = localStorage.getItem("natinf-express-theme");
+    if (savedTheme === "light") document.documentElement.classList.add("light");
+    $("theme-toggle").addEventListener("click", () => {
+      document.documentElement.classList.toggle("light");
+      localStorage.setItem("natinf-express-theme", document.documentElement.classList.contains("light") ? "light" : "dark");
+    });
+    $("install-open").addEventListener("click", () => $("install-modal").classList.remove("hidden"));
+    $("install-close").addEventListener("click", () => $("install-modal").classList.add("hidden"));
+    $("install-modal").addEventListener("click", (event) => { if (event.target === $("install-modal")) $("install-modal").classList.add("hidden"); });
+    window.addEventListener("beforeinstallprompt", (event) => {
+      event.preventDefault(); deferredInstall = event;
+      $("native-install").classList.remove("hidden"); $("ios-install").classList.add("hidden");
+    });
+    $("install-button").addEventListener("click", async () => {
+      if (!deferredInstall) return;
+      deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null;
+      $("install-modal").classList.add("hidden");
+    });
+    $("share-button").addEventListener("click", async () => {
+      try {
+        if (navigator.share) await navigator.share({title:document.title,url:location.href});
+        else { await navigator.clipboard.writeText(location.href); $("share-button").textContent = "Lien copié !"; }
+      } catch (error) { if (error.name !== "AbortError") console.warn("Partage indisponible.", error); }
+    });
+    render();
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch((error) => console.warn("Service worker indisponible.", error)));
+    }
+  </script>
+</body>
+</html>
