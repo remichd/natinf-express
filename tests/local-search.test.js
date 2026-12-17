@@ -174,12 +174,19 @@ test("pre-search aggravation filters return only compatible offenses", () => {
   assert.equal(engine.search("violences", { circumstances: ["effraction-logement-entrepot"], limit: 10 }).results.length, 0);
 });
 
-test("unknown aggravated combinations select the closest documented NATINF and explain the gap", () => {
+test("unknown aggravated combinations keep the base NATINF instead of guessing", () => {
   const theft = DATA.find((item) => item.natinf === "7151");
   const resolution = engine.resolveAggravation(theft, ["effraction-logement-entrepot", "reunion"]);
-  assert.equal(resolution.record.natinf, "7154");
-  assert.equal(resolution.mapped, true);
-  assert.match(resolution.warning, /Aucun NATINF local ne correspond exactement/);
+  assert.equal(resolution.record.natinf, "7151");
+  assert.equal(resolution.mapped, false);
+  assert.match(resolution.warning, /combinaison exacte/);
+});
+
+test("keywords can retrieve a record even when the term is absent from its legal label", () => {
+  const localEngine = createSearchEngine([
+    { natinf: "999", libelle: "INFRACTION ROUTIERE", nature: "Délit", mots_cles: ["usage téléphone portable"] }
+  ]);
+  assert.equal(localEngine.search("portable", { limit: 1 }).results[0]?.natinf, "999");
 });
 
 test("the article search returns every NATINF linked to a shared legal reference", () => {
@@ -231,4 +238,19 @@ test("global taxonomy synonyms expand into legal vocabulary", () => {
     { natinf: "100", libelle: "VOL AVEC ARME", nature: "Crime", texte: "Article 311-8" }
   ], {}, {}, null, [{ definition: "vol avec arme", synonyms: ["braquage armé"] }]);
   assert.equal(localEngine.search("braquage armé", { limit: 1 }).results[0]?.natinf, "100");
+});
+
+test("an exact aggravation mapping never fabricates a missing NATINF record", () => {
+  const base = { natinf: "100", libelle: "INFRACTION DE BASE" };
+  const result = require("../local-search.js").resolveAggravation(
+    base,
+    ["effraction"],
+    [base],
+    { "100": { mappings: [{ circumstances: ["effraction"], natinf: "999", libelle: "FAUSSE FICHE" }] } }
+  );
+  assert.equal(result.record, base);
+  assert.equal(result.record.natinf, "100");
+  assert.equal(result.record.libelle, "INFRACTION DE BASE");
+  assert.equal(result.mapped, false);
+  assert.match(result.warning, /NATINF cible 999.*absent des données locales/);
 });

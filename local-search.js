@@ -124,31 +124,21 @@
       [...mapping.circumstances].sort().join("|") === selected.join("|")
     );
     if (exact) {
-      const mappedRecord = records.find((item) => String(item.natinf) === String(exact.natinf)) || {
-        ...record,
-        natinf: String(exact.natinf),
-        libelle: exact.libelle || record.libelle
-      };
+      const mappedRecord = records.find((item) => String(item.natinf) === String(exact.natinf));
+      if (!mappedRecord) {
+        return {
+          record,
+          mapped: false,
+          warning: `Le NATINF cible ${exact.natinf} du mapping d'aggravation est absent des données locales; le NATINF de base ${record.natinf} est conservé.`
+        };
+      }
       return { record: mappedRecord, mapped: true, warning: "" };
     }
 
-    const closest = mappings
-      .map((mapping) => ({
-        mapping,
-        overlap: mapping.circumstances.filter((id) => selected.includes(id)).length
-      }))
-      .sort((a, b) => b.overlap - a.overlap)[0]?.mapping;
-    if (closest) {
-      return {
-        record: records.find((item) => String(item.natinf) === String(closest.natinf)) || record,
-        mapped: true,
-        warning: `Aucun NATINF local ne correspond exactement à cette combinaison; affichage de la qualification aggravée locale la plus proche (NATINF ${closest.natinf}).`
-      };
-    }
     return {
       record,
       mapped: false,
-      warning: `Aucun NATINF aggravé validé dans les données locales pour cette combinaison; le NATINF de base ${record.natinf} est conservé.`
+      warning: `Aucun NATINF aggravé validé dans les données locales pour cette combinaison exacte; le NATINF de base ${record.natinf} est conservé.`
     };
   }
 
@@ -213,7 +203,9 @@
       }).filter(Boolean)
       : records.map(buildDocument);
     const labelVocabulary = new Set();
+    const searchableVocabulary = new Set();
     const labelPostings = new Map();
+    const searchablePostings = new Map();
     const articlePostings = new Map();
     const codes = new Map();
     documents.forEach((document, documentIndex) => {
@@ -223,12 +215,19 @@
         if (!labelPostings.has(token)) labelPostings.set(token, new Set());
         labelPostings.get(token).add(documentIndex);
       }
+      for (const field of ["label", "synonym", "keyword", "text"]) {
+        for (const token of document.fields[field] || []) {
+          searchableVocabulary.add(token);
+          if (!searchablePostings.has(token)) searchablePostings.set(token, new Set());
+          searchablePostings.get(token).add(documentIndex);
+        }
+      }
       document.references.forEach((reference) => {
         if (!articlePostings.has(reference)) articlePostings.set(reference, new Set());
         articlePostings.get(reference).add(documentIndex);
       });
     });
-    const sortedLabelVocabulary = [...labelVocabulary].sort();
+    const sortedLabelVocabulary = [...searchableVocabulary].sort();
     const labelVocabularyByGram = new Map();
     for (const token of sortedLabelVocabulary) {
       if (token.length >= 5) {
@@ -373,7 +372,7 @@
         let intersection = null;
         for (const queryToken of alternative) {
           const matches = matchingLabelTokens(queryToken);
-          const tokenIndexes = new Set(matches.flatMap((token) => [...(labelPostings.get(token) || [])]));
+          const tokenIndexes = new Set(matches.flatMap((token) => [...(searchablePostings.get(token) || [])]));
           intersection = intersection === null
             ? tokenIndexes
             : new Set([...intersection].filter((index) => tokenIndexes.has(index)));
@@ -383,25 +382,29 @@
       return union;
     }
 
-    function bestGroupMatch(group, labelTokens) {
+    function bestGroupMatch(group, document) {
       let best = null;
+      const fieldWeights = { label: 1, synonym: 0.95, keyword: 0.9, text: 0.35 };
       for (const alternative of group.alternatives) {
         const matched = [];
         let strength = 1;
         for (const queryToken of alternative) {
           let selected = null;
           let selectedStrength = 0;
-          labelTokens.forEach((candidate, position) => {
-            const value = candidate === queryToken
-              ? 1
-              : stem(queryToken) !== queryToken && stem(candidate) === stem(queryToken)
-                ? 0.9
-                : 0;
-            if (value > selectedStrength) {
-              selected = { candidate, position };
-              selectedStrength = value;
-            }
-          });
+          for (const [field, weight] of Object.entries(fieldWeights)) {
+            (document.fields[field] || []).forEach((candidate, position) => {
+              const tokenStrength = candidate === queryToken
+                ? 1
+                : stem(queryToken) !== queryToken && stem(candidate) === stem(queryToken)
+                  ? 0.9
+                  : 0;
+              const value = tokenStrength * weight;
+              if (value > selectedStrength) {
+                selected = { candidate, position: field === "label" ? position : -1, field };
+                selectedStrength = value;
+              }
+            });
+          }
           if (!selected) {
             matched.length = 0;
             break;
@@ -411,7 +414,8 @@
         }
         if (!matched.length) continue;
         const idf = matched.reduce((sum, item) => {
-          const documentFrequency = labelPostings.get(item.candidate)?.size || 1;
+          const documentFrequency = labelPostings.get(item.candidate)?.size ||
+            searchablePostings.get(item.candidate)?.size || 1;
           return sum + Math.log(1 + (documents.length - documentFrequency + 0.5) / (documentFrequency + 0.5));
         }, 0) / matched.length;
         const score = idf * strength * (matched.every((item, index) => item.candidate === alternative[index]) ? 1.2 : 1);
@@ -551,12 +555,12 @@
           const labelTokens = document.fields.label;
           const groupMatches = groups.map((group) => ({
             group,
-            match: bestGroupMatch(group, labelTokens)
+            match: bestGroupMatch(group, document)
           }));
           const matchedGroups = groupMatches.filter((item) => item.match);
           const isAndMatch = groups.length > 0 && matchedGroups.length === groups.length;
           const coveredPositions = new Set(matchedGroups.flatMap(({ match }) =>
-            match.matched.map((item) => item.position)
+            match.matched.filter((item) => item.field === "label").map((item) => item.position)
           ));
           const coverage = labelTokens.length ? coveredPositions.size / labelTokens.length : 0;
           const orderedPrefixMatch = groups.length > 0 && isAndMatch && (() => {
@@ -587,6 +591,7 @@
           const score = (exactCode ? 10000 : 0) +
             (articleMatch ? 1400 : 0) +
             matchedGroups.reduce((sum, item) => sum + item.match.score * 24, 0) +
+            (matchedGroups.some(({ match }) => match.matched.some((item) => item.field === "keyword" || item.field === "synonym")) ? 24 : 0) +
             coverage * 34 +
             (orderedPrefixMatch ? 260 - prefixGap * 150 : 0) +
             (exactPhraseMatch ? 35 : 0) +
