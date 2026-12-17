@@ -239,3 +239,18 @@ test("global taxonomy synonyms expand into legal vocabulary", () => {
   ], {}, {}, null, [{ definition: "vol avec arme", synonyms: ["braquage armé"] }]);
   assert.equal(localEngine.search("braquage armé", { limit: 1 }).results[0]?.natinf, "100");
 });
+
+test("an exact aggravation mapping never fabricates a missing NATINF record", () => {
+  const base = { natinf: "100", libelle: "INFRACTION DE BASE" };
+  const result = require("../local-search.js").resolveAggravation(
+    base,
+    ["effraction"],
+    [base],
+    { "100": { mappings: [{ circumstances: ["effraction"], natinf: "999", libelle: "FAUSSE FICHE" }] } }
+  );
+  assert.equal(result.record, base);
+  assert.equal(result.record.natinf, "100");
+  assert.equal(result.record.libelle, "INFRACTION DE BASE");
+  assert.equal(result.mapped, false);
+  assert.match(result.warning, /NATINF cible 999.*absent des données locales/);
+});
