@@ -20,6 +20,8 @@ Vercel redéploiera automatiquement le site à chaque mise à jour de `main`. La
 3. Ajoute `GEMINI_API_KEY` avec la clé, coche **Production**, puis enregistre.
 4. Dans **Deployments**, redéploie le dernier déploiement.
 
+Le modèle par défaut est `gemini-3-flash-preview`. `GEMINI_MODEL` peut le remplacer si nécessaire.
+
 Ne mets jamais la clé dans le code ni dans GitHub. Les faits saisis dans l'onglet « Décrire les faits » sont envoyés à Google Gemini pour générer des mots-clés; NATINFo fournit ensuite les fiches candidates. Les résultats restent des pistes à vérifier, pas un avis juridique.
 
 ## Mise en ligne sur GitHub Pages

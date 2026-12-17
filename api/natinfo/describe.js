@@ -1,5 +1,5 @@
 const NATINFO_SEARCH_URL = "https://natinfo.app/api/natinfs/search/";
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3-flash-preview";
 
 async function geminiSearchQueries(facts, apiKey) {
   const url = new URL(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`);
