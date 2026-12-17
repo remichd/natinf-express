@@ -16,14 +16,12 @@
     "te", "tes", "toi", "ton", "tous", "tout", "tres", "tu", "un", "une", "vos",
     "votre", "vous", "y"
   ]);
-  const IRREGULAR_STEMS = new Map([
-    ["conduit", "condu"], ["conduite", "condu"], ["conduire", "condu"],
-    ["conduis", "condu"], ["conduisent", "condu"], ["conduisait", "condu"],
-    ["vole", "vol"], ["voler", "vol"], ["voles", "vol"], ["volaient", "vol"],
-    ["conduite", "condu"], ["stationner", "station"], ["stationne", "station"],
-    ["stationnement", "station"], ["stationnee", "station"], ["stationnes", "station"],
-    ["violence", "viol"], ["violences", "viol"], ["violent", "viol"],
-    ["volontaire", "volont"], ["volontaires", "volont"]
+  const PROTECTED_STEMS = new Set(["viol", "violence", "vol", "voler", "volontaire", "arme", "armee"]);
+  const SAFE_STEMS = new Map([
+    ["conduit", "conduire"], ["conduis", "conduire"], ["conduisent", "conduire"],
+    ["conduisait", "conduire"], ["conduite", "conduire"], ["conduire", "conduire"],
+    ["stationne", "stationner"], ["stationnee", "stationner"], ["stationnes", "stationner"],
+    ["stationnement", "stationner"], ["stationner", "stationner"]
   ]);
 
   function normalize(value) {
@@ -38,19 +36,15 @@
   }
 
   function stem(token) {
-    if (IRREGULAR_STEMS.has(token)) return IRREGULAR_STEMS.get(token);
-    if (token.length < 5) return token;
-    for (const suffix of ["issements", "issement", "atrices", "ateurs", "ations", "ation", "ements", "ement", "iques", "ique", "euses", "euse", "trices", "tion", "ées", "es", "s", "ée", "ée", "és", "ent", "er", "ir", "re", "e"]) {
-      if (token.endsWith(suffix) && token.length - suffix.length >= 4) {
-        return token.slice(0, -suffix.length);
-      }
-    }
+    if (PROTECTED_STEMS.has(token)) return token;
+    if (SAFE_STEMS.has(token)) return SAFE_STEMS.get(token);
+    if (token.length >= 5 && /[sx]$/.test(token)) return token.slice(0, -1);
     return token;
   }
 
   function tokenize(value, { includeStopWords = false } = {}) {
     const words = normalize(value).split(" ").filter(Boolean);
-    return words.filter((word) => includeStopWords || word.length > 1 && !STOP_WORDS.has(word));
+    return words.filter((word) => includeStopWords || (word.length > 1 || /^\d$/.test(word)) && !STOP_WORDS.has(word));
   }
 
   function canonicalReference(value) {
@@ -91,17 +85,13 @@
   }
 
   function tokenMatch(queryToken, fieldTokens) {
+    if (fieldTokens.includes(queryToken)) return 1;
+    if (queryToken.length >= 4 && fieldTokens.some((candidate) => candidate.startsWith(queryToken))) return 0.78;
+    if (queryToken.length >= 6 && !/^[0-9]+$/.test(queryToken) &&
+        fieldTokens.some((candidate) => editDistanceAtMost(queryToken, candidate, 1) === 1)) return 0.55;
     const queryStem = stem(queryToken);
-    let best = 0;
-    for (const candidate of fieldTokens) {
-      if (candidate === queryToken || stem(candidate) === queryStem) best = Math.max(best, 1);
-      else if (queryToken.length >= 4 && candidate.startsWith(queryToken)) best = Math.max(best, 0.72);
-      else if (/^[0-9]+$/.test(queryToken)) continue;
-      else if (queryToken.length >= 5 && editDistanceAtMost(queryToken, candidate, queryToken.length >= 8 ? 2 : 1) <= (queryToken.length >= 8 ? 2 : 1)) {
-        best = Math.max(best, 0.48);
-      }
-    }
-    return best;
+    if (queryStem !== queryToken && fieldTokens.some((candidate) => stem(candidate) === queryStem)) return 0.9;
+    return 0;
   }
 
   function natureKey(value) {
@@ -172,10 +162,10 @@
     return (hash >>> 0).toString(36);
   }
 
-  function createSearchEngine(data, synonyms = {}, circumstances = {}, prebuiltIndex = null, globalSynonyms = []) {
+  function createSearchEngine(data, synonyms = {}, circumstances = {}, prebuiltIndex = null, globalSynonyms = [], concepts = {}) {
     const records = Array.isArray(data) ? data : [];
     const byCode = new Map(records.map((record) => [String(record.natinf), record]));
-    const sourceFingerprint = fingerprint(records, synonyms);
+    const sourceFingerprint = fingerprint(records, [synonyms, concepts]);
     const synonymsByCode = new Map();
     Object.entries(synonyms).forEach(([alias, synonym]) => {
       codeList(synonym).forEach((code) => {
@@ -222,102 +212,227 @@
         return record ? { ...stored, record } : null;
       }).filter(Boolean)
       : records.map(buildDocument);
-    const vocabulary = new Set();
-    const postings = new Map();
+    const labelVocabulary = new Set();
+    const labelPostings = new Map();
     const articlePostings = new Map();
     const codes = new Map();
     documents.forEach((document, documentIndex) => {
       codes.set(document.natinf, documentIndex);
-      Object.entries(document.fields).forEach(([field, tokens]) => tokens.forEach((token) => {
-        vocabulary.add(token);
-        const fieldKey = `${field}:${token}`;
-        if (!postings.has(fieldKey)) postings.set(fieldKey, new Set());
-        postings.get(fieldKey).add(documentIndex);
-      }));
+      for (const token of document.fields.label) {
+        labelVocabulary.add(token);
+        if (!labelPostings.has(token)) labelPostings.set(token, new Set());
+        labelPostings.get(token).add(documentIndex);
+      }
       document.references.forEach((reference) => {
         if (!articlePostings.has(reference)) articlePostings.set(reference, new Set());
         articlePostings.get(reference).add(documentIndex);
       });
     });
-    const sortedVocabulary = [...vocabulary].sort();
-    const vocabularyByStem = new Map();
-    const vocabularyByGram = new Map();
-    for (const token of sortedVocabulary) {
-      const tokenStem = stem(token);
-      if (!vocabularyByStem.has(tokenStem)) vocabularyByStem.set(tokenStem, []);
-      vocabularyByStem.get(tokenStem).push(token);
+    const sortedLabelVocabulary = [...labelVocabulary].sort();
+    const labelVocabularyByGram = new Map();
+    for (const token of sortedLabelVocabulary) {
       if (token.length >= 5) {
         for (let i = 0; i <= token.length - 3; i++) {
           const gram = token.slice(i, i + 3);
-          if (!vocabularyByGram.has(gram)) vocabularyByGram.set(gram, new Set());
-          vocabularyByGram.get(gram).add(token);
+          if (!labelVocabularyByGram.has(gram)) labelVocabularyByGram.set(gram, new Set());
+          labelVocabularyByGram.get(gram).add(token);
         }
       }
     }
 
-    function matchingTokens(queryToken) {
-      const matches = new Set([queryToken, ...(vocabularyByStem.get(stem(queryToken)) || [])]);
+    const conceptAliasMap = new Map();
+    Object.entries(concepts).forEach(([id, definition]) => {
+      const alternatives = (definition.alternatives || [])
+        .map((alternative) => tokenize(Array.isArray(alternative) ? alternative.join(" ") : alternative))
+        .filter((alternative) => alternative.length);
+      const group = { id, alternatives: alternatives.length ? alternatives : [[id]] };
+      for (const alias of [id, ...(definition.aliases || [])]) {
+        tokenize(alias).forEach((token) => conceptAliasMap.set(token, group));
+      }
+    });
+
+    function matchingLabelTokens(queryToken) {
+      if (labelVocabulary.has(queryToken)) return [queryToken];
       if (queryToken.length >= 4) {
         let low = 0;
-        let high = sortedVocabulary.length;
+        let high = sortedLabelVocabulary.length;
         while (low < high) {
           const middle = (low + high) >>> 1;
-          if (sortedVocabulary[middle] < queryToken) low = middle + 1;
+          if (sortedLabelVocabulary[middle] < queryToken) low = middle + 1;
           else high = middle;
         }
-        for (let i = low; i < sortedVocabulary.length && sortedVocabulary[i].startsWith(queryToken); i++) matches.add(sortedVocabulary[i]);
+        const prefixes = [];
+        for (let index = low; index < sortedLabelVocabulary.length &&
+          sortedLabelVocabulary[index].startsWith(queryToken); index++) prefixes.push(sortedLabelVocabulary[index]);
+        if (prefixes.length) return prefixes;
       }
-      if (queryToken.length >= 5) {
-        const fuzzyLimit = queryToken.length >= 8 ? 2 : 1;
-        const candidates = new Set();
+      if (queryToken.length >= 6 && !/^[0-9]+$/.test(queryToken)) {
+        let closestDistance = 2;
+        const closest = [];
+        const possible = new Set();
         for (let i = 0; i <= queryToken.length - 3; i++) {
-          for (const candidate of vocabularyByGram.get(queryToken.slice(i, i + 3)) || []) candidates.add(candidate);
+          for (const candidate of labelVocabularyByGram.get(queryToken.slice(i, i + 3)) || []) possible.add(candidate);
         }
-        for (const candidate of candidates) {
-          if (Math.abs(candidate.length - queryToken.length) <= fuzzyLimit &&
-              editDistanceAtMost(queryToken, candidate, fuzzyLimit) <= fuzzyLimit) matches.add(candidate);
+        for (const candidate of possible) {
+          if (Math.abs(candidate.length - queryToken.length) > 1) continue;
+          const distance = editDistanceAtMost(queryToken, candidate, 1);
+          if (distance === 1 && distance < closestDistance) {
+            closestDistance = distance;
+            closest.length = 0;
+          }
+          if (distance === 1 && distance === closestDistance) closest.push(candidate);
         }
+        if (closest.length) return closest;
       }
-      return [...matches];
+      return [];
     }
 
-    function matchingDocumentsForTerm(term) {
-      const matches = new Set();
-      const termMatches = matchingTokens(term);
-      for (const token of termMatches) {
-        for (const field of ["label", "keyword", "synonym", "code", "category", "text"]) {
-          const found = postings.get(`${field}:${token}`);
-          if (found) found.forEach((index) => matches.add(index));
+    function resolveQueryToken(queryToken) {
+      const exactConcept = conceptAliasMap.get(queryToken);
+      if (exactConcept) return { group: exactConcept, matchedToken: queryToken };
+      let candidates = matchingLabelTokens(queryToken);
+      if (!candidates.length && queryToken.length >= 6) {
+        const fuzzyAliases = [...conceptAliasMap.keys()].filter((alias) =>
+          editDistanceAtMost(queryToken, alias, 1) === 1
+        );
+        if (fuzzyAliases.length) {
+          const bestDistance = Math.min(...fuzzyAliases.map((alias) => editDistanceAtMost(queryToken, alias, 1)));
+          const groups = [...new Set(fuzzyAliases
+            .filter((alias) => editDistanceAtMost(queryToken, alias, 1) === bestDistance)
+            .map((alias) => conceptAliasMap.get(alias)))];
+          if (groups.length === 1) return { group: groups[0], matchedToken: queryToken, fuzzy: true };
         }
       }
-      return matches;
+      if (!candidates.length) return null;
+      return {
+        group: { id: `term:${queryToken}`, alternatives: candidates.map((candidate) => [candidate]) },
+        matchedToken: queryToken,
+        fuzzy: !labelVocabulary.has(queryToken) && candidates.some((candidate) =>
+          editDistanceAtMost(queryToken, candidate, 1) === 1)
+      };
     }
 
     function matchesSynonymAlias(document, query) {
-      const normalizedQuery = ` ${normalize(query)} `;
-      const queryTerms = tokenize(query);
-      return document.aliases.some((entry) => {
-        const alias = normalize(entry.alias);
-        if (alias && normalizedQuery.includes(` ${alias} `)) return true;
-        if (queryTerms.length === 1 && queryTerms[0].length >= 4 &&
-            tokenize(entry.alias).some((aliasTerm) => aliasTerm.startsWith(queryTerms[0]))) return true;
-        const remaining = [...queryTerms];
-        for (const aliasTerm of tokenize(entry.alias)) {
-          const index = remaining.findIndex((queryTerm) => tokenMatch(queryTerm, [aliasTerm]) > 0);
-          if (index < 0) return false;
-          remaining.splice(index, 1);
-        }
-        return true;
-      });
+      const normalizedQuery = normalize(query);
+      return document.aliases.some((entry) => normalize(entry.alias) === normalizedQuery);
     }
 
     function exactSynonymAliasMatch(document, query) {
-      const normalizedQuery = ` ${normalize(query)} `;
+      return matchesSynonymAlias(document, query);
+    }
+
+    function exactAliasRecords(query) {
+      const normalizedQuery = normalize(query);
+      if (!normalizedQuery) return new Set();
+      return new Set(documents
+        .filter((document) => document.aliases.some((entry) => normalize(entry.alias) === normalizedQuery))
+        .map((document) => document.natinf));
+    }
+
+    function aliasMatchesGroups(document, groups) {
+      if (!groups.length) return false;
       return document.aliases.some((entry) => {
-        const alias = normalize(entry.alias);
-        return alias && normalizedQuery.includes(` ${alias} `);
+        const aliasTokens = tokenize(entry.alias);
+        return groups.every((group) => {
+          if (group.id.startsWith("term:") && !group.strictAliasMatch) {
+            return aliasTokens.some((aliasToken) => tokenMatch(group.queryTerm, [aliasToken]) > 0);
+          }
+          return group.alternatives.some((alternative) =>
+            alternative.every((queryToken) => aliasTokens.some((aliasToken) =>
+              aliasToken === queryToken ||
+              stem(queryToken) !== queryToken && stem(aliasToken) === stem(queryToken)
+            ))
+          );
+        });
       });
     }
+
+    function queryGroupsForTerms(terms, sourceTerms = []) {
+      const groups = [];
+      const ignoredTerms = [];
+      const seenGroups = new Set();
+      for (const term of terms) {
+        const sourceTerm = sourceTerms.find((source) => normalize(source) === term) || term;
+        const resolved = term === "arme" && /[éèê]/i.test(sourceTerm)
+          ? { group: { id: "term:arme-adjective", alternatives: [["armee"]], strictAliasMatch: true }, matchedToken: term }
+          : resolveQueryToken(term);
+        if (!resolved) {
+          ignoredTerms.push(term);
+          continue;
+        }
+        if (seenGroups.has(resolved.group.id)) continue;
+        seenGroups.add(resolved.group.id);
+        groups.push({ ...resolved.group, queryTerm: term, fuzzy: resolved.fuzzy || false });
+      }
+      return { groups, ignoredTerms };
+    }
+
+    function indexesForGroup(group) {
+      const union = new Set();
+      for (const alternative of group.alternatives) {
+        let intersection = null;
+        for (const queryToken of alternative) {
+          const matches = matchingLabelTokens(queryToken);
+          const tokenIndexes = new Set(matches.flatMap((token) => [...(labelPostings.get(token) || [])]));
+          intersection = intersection === null
+            ? tokenIndexes
+            : new Set([...intersection].filter((index) => tokenIndexes.has(index)));
+        }
+        if (intersection) intersection.forEach((index) => union.add(index));
+      }
+      return union;
+    }
+
+    function bestGroupMatch(group, labelTokens) {
+      let best = null;
+      for (const alternative of group.alternatives) {
+        const matched = [];
+        let strength = 1;
+        for (const queryToken of alternative) {
+          let selected = null;
+          let selectedStrength = 0;
+          labelTokens.forEach((candidate, position) => {
+            const value = candidate === queryToken
+              ? 1
+              : stem(queryToken) !== queryToken && stem(candidate) === stem(queryToken)
+                ? 0.9
+                : 0;
+            if (value > selectedStrength) {
+              selected = { candidate, position };
+              selectedStrength = value;
+            }
+          });
+          if (!selected) {
+            matched.length = 0;
+            break;
+          }
+          matched.push(selected);
+          strength = Math.min(strength, selectedStrength);
+        }
+        if (!matched.length) continue;
+        const idf = matched.reduce((sum, item) => {
+          const documentFrequency = labelPostings.get(item.candidate)?.size || 1;
+          return sum + Math.log(1 + (documents.length - documentFrequency + 0.5) / (documentFrequency + 0.5));
+        }, 0) / matched.length;
+        const score = idf * strength * (matched.every((item, index) => item.candidate === alternative[index]) ? 1.2 : 1);
+        if (!best || score > best.score) best = { score, strength, matched, idf };
+      }
+      return best;
+    }
+
+    const baseByFirstToken = new Map();
+    for (const document of documents) {
+      if (document.fields.label.length !== 1) continue;
+      const token = document.fields.label[0];
+      const current = baseByFirstToken.get(token);
+      if (!current || String(document.natinf).localeCompare(current.natinf, "fr", { numeric: true }) < 0) {
+        baseByFirstToken.set(token, { natinf: String(document.natinf), label: document.record.libelle });
+      }
+    }
+    const familyByCode = new Map(documents.map((document) => {
+      const base = baseByFirstToken.get(document.fields.label[0]);
+      return [document.natinf, base?.natinf || null];
+    }));
 
     function expandQueryTerms(query) {
       const normalizedQuery = normalize(query);
@@ -361,11 +476,11 @@
       const suggestions = [];
       if (hasArticleReference) return ["Aucun NATINF des données locales ne référence exactement cet article."];
       const corrections = queryTerms.map((term) => {
-        if (vocabulary.has(term)) return term;
-        const near = matchingTokens(term)
+        if (labelVocabulary.has(term)) return term;
+        const near = matchingLabelTokens(term)
           .filter((candidate) => candidate.length >= 4 && Math.abs(candidate.length - term.length) <= 2)
-          .map((candidate) => ({ candidate, distance: editDistanceAtMost(term, candidate, 2) }))
-          .filter(({ distance }) => distance > 0 && distance <= 2)
+          .map((candidate) => ({ candidate, distance: editDistanceAtMost(term, candidate, 1) }))
+          .filter(({ distance }) => distance > 0 && distance <= 1)
           .sort((a, b) => a.distance - b.distance || a.candidate.localeCompare(b.candidate))[0];
         return near?.candidate || term;
       });
@@ -390,13 +505,30 @@
       const queryReferences = extractReferences(rawQuery);
       const exactNatinf = /^\d{1,8}$/.test(rawQuery) ? rawQuery : "";
       const hasSearch = Boolean(rawQuery || queryTerms.length || queryReferences.length);
-
+      const sourceTerms = String(rawQuery).match(/[\p{L}\p{N}]+/gu) || [];
+      const { groups: initialGroups, ignoredTerms: initialIgnored } = queryGroupsForTerms(queryTerms, sourceTerms);
+      const aliasCodes = exactAliasRecords(rawQuery);
+      const fullAliasMatch = aliasCodes.size > 0;
+      const groups = fullAliasMatch || queryReferences.length ? [] : initialGroups;
+      const ignoredTerms = fullAliasMatch || queryReferences.length ? [] : initialIgnored.map((term) =>
+        sourceTerms.find((source) => normalize(source) === term) || term
+      );
       const candidateIndexes = new Set();
       if (!hasSearch) {
-        for (let i = 0; i < documents.length; i++) candidateIndexes.add(i);
+        const hasActiveFilters = Boolean(filters.category || filters.nature ||
+          (filters.circumstances || []).length || filters.keywords);
+        if (hasActiveFilters) {
+          for (let i = 0; i < documents.length; i++) candidateIndexes.add(i);
+        }
       } else {
         if (exactNatinf && codes.has(exactNatinf)) candidateIndexes.add(codes.get(exactNatinf));
-        queryTerms.forEach((term) => matchingDocumentsForTerm(term).forEach((index) => candidateIndexes.add(index)));
+        if (fullAliasMatch) {
+          aliasCodes.forEach((code) => {
+            const index = codes.get(code);
+            if (index !== undefined) candidateIndexes.add(index);
+          });
+        }
+        groups.forEach((group) => indexesForGroup(group).forEach((index) => candidateIndexes.add(index)));
         queryReferences.forEach((reference) => {
           (articlePostings.get(reference) || []).forEach((index) => candidateIndexes.add(index));
           if (!/^[a-z]/.test(reference)) {
@@ -406,7 +538,8 @@
           }
         });
       }
-      let scored = [...candidateIndexes]
+
+      const scored = [...candidateIndexes]
         .map((index) => documents[index])
         .filter((document) => matchesFilters(document, filters))
         .map((document) => {
@@ -415,56 +548,98 @@
             document.references.some((candidate) => candidate === reference ||
               !/^[a-z]/.test(reference) && referenceDigits(candidate) === reference)
           );
-          const perTerm = queryTerms.map((term) => {
-            const fieldWeights = { label: 100, keyword: 68, synonym: 55, code: 120, category: 34, text: 18 };
-            const matches = Object.entries(document.fields).map(([field, tokens]) => ({
-              field,
-              value: tokenMatch(term, tokens) * fieldWeights[field]
-            }));
-            return matches.sort((a, b) => b.value - a.value)[0] || { field: "", value: 0 };
-          });
-          const matched = perTerm.filter((item) => item.value > 0);
-          const isAndMatch = queryTerms.length > 0 && matched.length === queryTerms.length;
+          const labelTokens = document.fields.label;
+          const groupMatches = groups.map((group) => ({
+            group,
+            match: bestGroupMatch(group, labelTokens)
+          }));
+          const matchedGroups = groupMatches.filter((item) => item.match);
+          const isAndMatch = groups.length > 0 && matchedGroups.length === groups.length;
+          const coveredPositions = new Set(matchedGroups.flatMap(({ match }) =>
+            match.matched.map((item) => item.position)
+          ));
+          const coverage = labelTokens.length ? coveredPositions.size / labelTokens.length : 0;
+          const orderedPrefixMatch = groups.length > 0 && isAndMatch && (() => {
+            let previousPosition = -1;
+            for (const { match } of groupMatches) {
+              const position = match.matched[0]?.position ?? -1;
+              if (position <= previousPosition) return false;
+              previousPosition = position;
+            }
+            return groupMatches[0].match.matched[0]?.position === 0;
+          })();
+          let prefixGap = 0;
+          if (orderedPrefixMatch) {
+            let previousPosition = 0;
+            for (const { match } of groupMatches.slice(1)) {
+              const position = match.matched[0].position;
+              prefixGap += Math.max(0, position - previousPosition - 1);
+              previousPosition = position;
+            }
+          }
+          const normalizedLabel = normalize(document.record.libelle);
+          const normalizedQuery = normalize(rawQuery);
+          const exactPhraseMatch = normalizedQuery.length > 2 && normalizedLabel.includes(normalizedQuery);
+          const aliasMatch = exactSynonymAliasMatch(document, rawQuery) || aliasMatchesGroups(document, groups);
+          const unmatchedLabelCount = Math.max(0, labelTokens.length - coveredPositions.size);
+          const baseNatinf = familyByCode.get(document.natinf);
+          const isBase = baseNatinf === document.natinf;
           const score = (exactCode ? 10000 : 0) +
             (articleMatch ? 1400 : 0) +
-            matched.reduce((sum, item) => sum + item.value, 0) +
-            (isAndMatch ? 40 : 0) +
-            (rawQuery && normalize(document.record.libelle).includes(normalize(rawQuery)) ? 80 : 0) +
-            (exactSynonymAliasMatch(document, rawQuery) ? 1200 : 0) +
-            (matchesSynonymAlias(document, rawQuery) ? 160 : 0);
-          const canonicalHighlights = document.canonicalTokens.filter((token) =>
-            document.fields.label.includes(token) && queryTerms.some((term) => tokenMatch(term, document.fields.synonym) > 0)
-          );
-          const matchedTerms = [...new Set([
-            ...queryTerms.filter((term, index) => perTerm[index].value > 0),
-            ...canonicalHighlights
-          ])];
-          return { ...document.record, score, matchedTerms, isAndMatch, articleMatch, exactCode };
+            matchedGroups.reduce((sum, item) => sum + item.match.score * 24, 0) +
+            coverage * 34 +
+            (orderedPrefixMatch ? 260 - prefixGap * 150 : 0) +
+            (exactPhraseMatch ? 35 : 0) +
+            (aliasMatch ? 500 : 0) +
+            (isBase && matchedGroups.length ? 18 : 0) -
+            unmatchedLabelCount * 2;
+          const matchedTerms = [...new Set(matchedGroups.map(({ group }) => group.queryTerm))];
+          return {
+            ...document.record,
+            score,
+            matchedTerms,
+            isAndMatch,
+            articleMatch,
+            exactCode,
+            baseNatinf,
+            isBase,
+            synonymMatch: aliasMatch
+          };
         })
-        .filter((result) => !hasSearch || result.score > 0);
+        .filter((result) => {
+          if (!hasSearch) return true;
+          if (exactNatinf && result.exactCode) return true;
+          if (queryReferences.length && result.articleMatch) return true;
+          if (fullAliasMatch && aliasCodes.has(String(result.natinf))) return true;
+          return result.score >= 18;
+        });
 
       const exactCodeResults = scored.filter((result) => result.exactCode);
       const exactArticleResults = scored.filter((result) => result.articleMatch);
-      if (exactCodeResults.length) scored = exactCodeResults;
-      else if (exactArticleResults.length) scored = exactArticleResults;
-      const andResults = scored.filter((result) => result.isAndMatch || result.articleMatch || result.exactCode);
-      const fellBackToOr = queryTerms.length > 0 && andResults.length === 0;
-      if (queryTerms.length > 0) {
-        scored = queryReferences.length && !exactArticleResults.length && !exactCodeResults.length
-          ? []
-          : fellBackToOr ? scored : andResults;
-      }
-      scored.sort((a, b) => b.score - a.score || String(a.natinf).localeCompare(String(b.natinf), "fr", { numeric: true }));
+      let eligible = scored;
+      if (exactCodeResults.length) eligible = exactCodeResults;
+      else if (exactArticleResults.length) eligible = exactArticleResults;
+      const andResults = eligible.filter((result) => result.isAndMatch || result.articleMatch ||
+        result.exactCode || result.synonymMatch || fullAliasMatch);
+      const fellBackToOr = groups.length > 0 && andResults.length === 0 && eligible.length > 0;
+      if (groups.length > 0) eligible = fellBackToOr ? eligible : andResults;
+      if (queryReferences.length && !exactArticleResults.length && !exactCodeResults.length) eligible = [];
+      eligible.sort((a, b) =>
+        b.score - a.score ||
+        Number(b.isBase) - Number(a.isBase) ||
+        String(a.natinf).localeCompare(String(b.natinf), "fr", { numeric: true })
+      );
       const limit = Number.isInteger(filters.limit) ? Math.max(1, filters.limit) : 50;
-      const results = scored.slice(0, limit);
+      const results = eligible.slice(0, limit);
       const lowScore = results.length && results[0].score < 60;
       return {
         results,
         fellBackToOr,
         lowScore: Boolean(lowScore),
+        ignoredTerms,
         suggestions: (!results.length || lowScore) ? findSuggestions(queryTerms, rawQuery, filters, queryReferences.length > 0 && !exactArticleResults.length && !exactCodeResults.length) : [],
         terms: queryTerms,
-        total: scored.length
+        total: eligible.length
       };
     }
 

@@ -5,6 +5,7 @@ const path = require("node:path");
 const { createSearchEngine, normalize } = require("../local-search.js");
 const curatedSynonyms = require("../search-synonyms.js");
 const aggravantes = require("../data/aggravantes.json");
+const searchConcepts = require("../data/search-concepts.json");
 
 const ROOT = path.resolve(__dirname, "..");
 const SOURCE = path.join(ROOT, "data/liste-natinf-octobre2026.csv");
@@ -186,7 +187,7 @@ async function build() {
   }
   const remoteTaxonomy = process.argv.includes("--skip-taxonomy") ? [] : await refreshTaxonomy();
   const taxonomy = [...localTaxonomy, ...remoteTaxonomy];
-  const engine = createSearchEngine(records, synonyms, aggravantes);
+  const engine = createSearchEngine(records, synonyms, aggravantes, null, [], searchConcepts);
   const searchIndex = engine.exportIndex();
   await Promise.all([
     fs.writeFile(OUTPUTS.data, JSON.stringify(records)),

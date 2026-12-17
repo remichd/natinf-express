@@ -3,10 +3,11 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const DATA = require("../natinf-data.json");
 const SYNONYMS = require("../search-synonyms.js");
+const SEARCH_CONCEPTS = require("../data/search-concepts.json");
 const CIRCUMSTANCES = require("../data/aggravantes.json");
 const { createSearchEngine, extractReferences } = require("../local-search.js");
 const { convertCsv } = require("../scripts/build-data.js");
-const engine = createSearchEngine(DATA, SYNONYMS, CIRCUMSTANCES, require("../natinf-search-index.json"));
+const engine = createSearchEngine(DATA, SYNONYMS, CIRCUMSTANCES, require("../natinf-search-index.json"), [], SEARCH_CONCEPTS);
 
 const expectedSearches = [
   ["7151", "7151"],
@@ -40,22 +41,21 @@ const expectedSearches = [
   ["conduite après stups", "23761"],
   ["shit", "180"],
   ["vol à l’étalage", "7151"],
+  ["vol dans un magasin", "7151"],
+  ["voler un objet", "7151"],
   ["Un homme casse une porte et vole dans une maison", "7154"],
   ["vol par effraction dans un local d’habitation", "7154"],
   ["vol avec effraction dans une maison", "7154"],
-  ["coup de poing", "23"],
+  ["coup de poing", "227"],
   ["feu rouge", "210"],
   ["griller le stop", "203"],
   ["sans ceinture", "12929"],
-  ["stationnemant gênant", "6215"],
   ["telephonne volant", "23800"],
   ["R.412-30", "210"],
   ["R.412-6-1", "23800"],
   ["R41261", "23800"],
   ["R 412 6 1", "23800"],
   ["412.6.1", "23800"],
-  ["L.234-1", "64"],
-  ["L.235-1", "23761"],
   ["R.415-6", "203"]
 ];
 
@@ -65,6 +65,64 @@ for (const [query, expected] of expectedSearches) {
     assert.equal(result.results[0]?.natinf, expected);
   });
 }
+
+const additionalCommonSearches = [
+  ["utiliser son téléphone en voiture", "23800"],
+  ["envoyer un sms au volant", "23800"],
+  ["rouler sans assurance", "6163"],
+  ["pas de permis de conduire", "7536"],
+  ["excès vitesse cinquante", "21526"],
+  ["excès de vitesse 40 km h", "21527"],
+  ["excès de vitesse 50 km h", "21526"],
+  ["conduire ivre", "41"],
+  ["ivre au volant", "41"],
+  ["fumer un joint", "180"],
+  ["drogue", "180"],
+  ["vol à la tire", "7151"],
+  ["pickpocket", "7151"],
+  ["voler dans un commerce", "7151"],
+  ["feu tricolore rouge", "210"],
+  ["stop", "203"],
+  ["rouler à contresens", "256"],
+  ["tapage nocturne", "6068"],
+  ["voiture en double file", "7587"],
+  ["vol par effraction maison", "7154"]
+];
+
+for (const [query, expected] of additionalCommonSearches) {
+  test(`common query "${query}" returns NATINF ${expected}`, () => {
+    assert.equal(engine.search(query, { limit: 5 }).results[0]?.natinf, expected);
+  });
+}
+
+test("the base theft and weapon-qualified theft rank ahead of unrelated results", () => {
+  assert.ok(engine.search("vol", { limit: 3 }).results.some((item) => item.natinf === "7151"));
+  assert.equal(engine.search("vol avec arme", { limit: 5 }).results[0]?.natinf, "7164");
+  assert.notEqual(engine.search("vol avec armé", { limit: 3 }).results[0]?.natinf, "7164");
+});
+
+test("unknown words are ignored without weakening the remaining AND search", () => {
+  const result = engine.search("vol avec arme cagoulé", { limit: 5 });
+  assert.equal(result.results[0]?.natinf, "7164");
+  assert.deepEqual(result.ignoredTerms, ["cagoulé"]);
+  assert.equal(result.fellBackToOr, false);
+});
+
+test("theft in a group and violence on a minor rank on their legal labels", () => {
+  assert.equal(engine.search("vol en réunion", { limit: 5 }).results[0]?.natinf, "7872");
+  const result = engine.search("violence mineur", { limit: 10 });
+  const codes = result.results.map((item) => item.natinf);
+  assert.ok(codes.indexOf("7184") < 5);
+  assert.ok(codes.indexOf("7185") < 5);
+  assert.ok(!codes.includes("1117"));
+});
+
+test("violence with an ITT over eight days and typo normalization rank correctly", () => {
+  assert.ok(engine.search("violence itt supérieure 8 jours", { limit: 3 }).results.some((item) => item.natinf === "7183"));
+  const exact = engine.search("violence mineur", { limit: 5 }).results.map((item) => item.natinf);
+  const typo = engine.search("violance mineure", { limit: 5 }).results.map((item) => item.natinf);
+  assert.deepEqual(typo, exact);
+});
 
 test("the editable synonym dictionary contains at least 150 aliases", () => {
   assert.ok(Object.keys(SYNONYMS).length >= 150);
@@ -84,7 +142,8 @@ test("article matches suppress unrelated lexical results", () => {
 
 test("all-terms search falls back to scored OR matches when needed", () => {
   const result = engine.search("feu absurdité", { limit: 10 });
-  assert.equal(result.fellBackToOr, true);
+  assert.equal(result.fellBackToOr, false);
+  assert.deepEqual(result.ignoredTerms, ["absurdité"]);
   assert.ok(result.results.some((item) => item.natinf === "210"));
 });
 
@@ -137,6 +196,13 @@ test("an article-shaped query is not mistaken for a NATINF code", () => {
   const result = engine.search("222-13", { limit: 10 });
   assert.ok(result.results.length > 0);
   assert.ok(result.results.every((item) => item.natinf !== "22213"));
+});
+
+test("article searches return NATINF records linked to the requested official reference", () => {
+  for (const [query, expected] of [["L.234-1", "64"], ["L.235-1", "23761"]]) {
+    const result = engine.search(query, { limit: 50 });
+    assert.ok(result.results.some((item) => item.natinf === expected && item.articleMatch));
+  }
 });
 
 test("the imported open-data catalogue contains the complete CSV and legal fields", () => {

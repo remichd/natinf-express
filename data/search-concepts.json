@@ -1,0 +1,33 @@
+{
+  "violence": {
+    "aliases": ["violence", "violences", "coups"],
+    "alternatives": [["violence"], ["violences"], ["coups"]]
+  },
+  "mineur": {
+    "aliases": ["mineur", "mineure", "mineurs", "mineures"],
+    "alternatives": [
+      ["mineur"],
+      ["mineure"],
+      ["mineurs"],
+      ["mineures"],
+      ["moins", "15", "ans"],
+      ["moins", "18", "ans"]
+    ]
+  },
+  "vol": {
+    "aliases": ["vol", "vols"],
+    "alternatives": [["vol"], ["vols"]]
+  },
+  "arme": {
+    "aliases": ["arme", "armes"],
+    "alternatives": [["arme"], ["armes"]]
+  },
+  "voiture": {
+    "aliases": ["voiture", "voitures", "véhicule", "véhicules"],
+    "alternatives": [["voiture"], ["voitures"], ["véhicule"], ["véhicules"]]
+  },
+  "itt": {
+    "aliases": ["itt", "incapacité", "incapacités"],
+    "alternatives": [["itt"], ["incapacité"], ["incapacités"]]
+  }
+}

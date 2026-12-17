@@ -5,14 +5,15 @@
     if (!response.ok) throw new Error(`Impossible de charger ${url} (HTTP ${response.status}).`);
     return response.json();
   };
-  const [DATA, searchIndex, taxonomy, CIRCUMSTANCES] = await Promise.all([
+  const [DATA, searchIndex, taxonomy, CIRCUMSTANCES, SEARCH_CONCEPTS] = await Promise.all([
     loadJson("/natinf-data.json"),
     loadJson("/natinf-search-index.json"),
     loadJson("/natinf-taxonomy.json"),
-    loadJson("/data/aggravantes.json")
+    loadJson("/data/aggravantes.json"),
+    loadJson("/data/search-concepts.json")
   ]);
   const SYNONYMS = window.NATINF_SYNONYMS;
-  const engine = window.NATINF_LOCAL_SEARCH.createSearchEngine(DATA, SYNONYMS, CIRCUMSTANCES, searchIndex, taxonomy);
+  const engine = window.NATINF_LOCAL_SEARCH.createSearchEngine(DATA, SYNONYMS, CIRCUMSTANCES, searchIndex, taxonomy, SEARCH_CONCEPTS);
   document.getElementById("startup-status")?.classList.add("hidden");
   const $ = (id) => document.getElementById(id);
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -66,7 +67,7 @@
       category: $("category-filter").value,
       nature: $("nature-filter").value,
       circumstances: [...selectedCircumstances],
-      limit: activeTab === "describe" ? 10 : 50
+      limit: 10
     };
   }
 
@@ -160,7 +161,10 @@
   }
 
   function render() {
-    const displayItems = favoritesOnly
+    const hasFilters = Boolean($("category-filter").value || $("nature-filter").value || selectedCircumstances.size);
+    const displayItems = !currentQuery() && !hasFilters && !favoritesOnly
+      ? []
+      : favoritesOnly
       ? results.filter((item) => favorites.some((favorite) => codeOf(favorite) === codeOf(item)))
       : results;
     $("count").textContent = String(displayItems.length);
@@ -172,9 +176,23 @@
     ].filter(Boolean);
     $("filter-label").textContent = filterLabels.length ? ` · ${filterLabels.join(" · ")}` : "";
     $("reset").classList.toggle("hidden", !currentQuery() && !filterLabels.length);
+    const groupedVariants = new Set();
+    const markup = [];
+    for (const item of displayItems) {
+      if (groupedVariants.has(codeOf(item))) continue;
+      const variants = item.isBase
+        ? displayItems.filter((candidate) => candidate.baseNatinf === codeOf(item) && codeOf(candidate) !== codeOf(item))
+        : [];
+      if (!variants.length) {
+        markup.push(renderCard(item));
+        continue;
+      }
+      variants.forEach((variant) => groupedVariants.add(codeOf(variant)));
+      markup.push(`<div class="result-family">${renderCard(item)}<details class="variant-group"><summary>Variantes associées (${variants.length})</summary>${variants.map(renderCard).join("")}</details></div>`);
+    }
     $("results").innerHTML = displayItems.length
-      ? displayItems.map(renderCard).join("")
-      : `<div class="empty">${favoritesOnly ? "Aucun résultat parmi les favoris." : "Aucune infraction trouvée dans l'échantillon local."}</div>`;
+      ? markup.join("")
+      : `<div class="empty">${favoritesOnly ? "Aucun résultat parmi les favoris." : currentQuery() || hasFilters ? "Aucune infraction pertinente trouvée avec ces termes et filtres." : "Saisis des mots-clés ou décris les faits pour afficher des résultats."}</div>`;
   }
 
   function performSearch({ save = false } = {}) {
@@ -183,11 +201,16 @@
     results = response.results;
     favoritesOnly = false;
     $("source").textContent = `ministère de la Justice · ${engine.size.toLocaleString("fr-FR")} NATINF`;
-    $("results-message").textContent = response.fellBackToOr
-      ? "Aucun résultat ne correspond à tous les termes; résultats classés selon les termes trouvés."
-      : response.lowScore
-        ? "Correspondance faible; vérifie les suggestions et les textes officiels."
-        : "";
+    const messages = [];
+    if (response.ignoredTerms.length) {
+      messages.push(`Terme ignoré${response.ignoredTerms.length > 1 ? "s" : ""} : ${response.ignoredTerms.join(", ")}`);
+    }
+    if (response.fellBackToOr) {
+      messages.push("Aucun résultat ne correspond à tous les termes; résultats classés selon les termes trouvés.");
+    } else if (response.lowScore) {
+      messages.push("Correspondance faible; vérifie les suggestions et les textes officiels.");
+    }
+    $("results-message").textContent = messages.join(" · ");
     $("search-suggestions").innerHTML = response.suggestions
       .map((suggestion) => `<span class="suggestion">${escapeHtml(suggestion)}</span>`)
       .join("");
@@ -223,6 +246,12 @@
 
   function toggleFavorites() {
     favoritesOnly = !favoritesOnly;
+    if (favoritesOnly && !currentQuery()) {
+      results = DATA.filter((record) => favorites.some((favorite) => codeOf(favorite) === codeOf(record)));
+    } else if (!favoritesOnly && !currentQuery()) {
+      performSearch();
+      return;
+    }
     $("favorites-toggle").textContent = favoritesOnly ? "★" : "☆";
     $("favorites-toggle").setAttribute("aria-label", favoritesOnly ? "Masquer les favoris" : "Afficher les favoris");
     render();

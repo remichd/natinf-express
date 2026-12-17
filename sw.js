@@ -1,4 +1,4 @@
-const CACHE = "natinf-express-v5";
+const CACHE = "natinf-express-v6";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -7,6 +7,7 @@ const APP_SHELL = [
   "/natinf-search-index.json",
   "/natinf-taxonomy.json",
   "/data/aggravantes.json",
+  "/data/search-concepts.json",
   "/search-synonyms.js",
   "/local-search.js",
   "/app.js",
