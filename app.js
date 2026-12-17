@@ -50,8 +50,9 @@
   let favorites = storageRead("natinf-express-favorites", []);
   let history = storageRead("natinf-search-history", []);
   let favoritesOnly = false;
-  let selectedCircumstances = new Set();
+  let selectedRecordCode = "";
   let checkedCircumstances = new Map();
+  let showAggravatedQualification = false;
   let debounceTimer;
   let queryGeneration = 0;
   let deferredInstall;
@@ -66,7 +67,6 @@
     return {
       category: $("category-filter").value,
       nature: $("nature-filter").value,
-      circumstances: [...selectedCircumstances],
       limit: 10
     };
   }
@@ -110,18 +110,17 @@
   function resolveAggravation(record) {
     const code = codeOf(record);
     const config = CIRCUMSTANCES[code];
-    const selected = new Set([
-      ...(checkedCircumstances.get(code) || []),
-      ...selectedCircumstances
-    ]);
-    if (!config || !selected.size) return { record, config, selected, warning: "" };
+    const selected = new Set(checkedCircumstances.get(code) || []);
+    if (!config || !selected.size) return { record, config, selected, mapped: false, warning: "" };
     const resolution = engine.resolveAggravation(record, [...selected]);
     return { ...resolution, config, selected };
   }
 
-  function renderCard(result) {
-    const resolved = resolveAggravation(result);
-    const record = resolved.record;
+  function renderCard(result, { allowCircumstances = true } = {}) {
+    const resolved = allowCircumstances
+      ? resolveAggravation(result)
+      : { record: result, config: null, selected: new Set(), mapped: false, warning: "" };
+    const record = result;
     const code = codeOf(record);
     const isFavorite = favorites.some((favorite) => codeOf(favorite) === code);
     const terms = result.matchedTerms || [];
@@ -130,13 +129,23 @@
     const penalties = record.peines || "";
     const checked = (id) => resolved.selected.has(id) ? "checked" : "";
     const circumstanceMarkup = resolved.config?.circumstances?.length
-      ? `<details class="circumstance-picker">
-          <summary>Préciser les circonstances aggravantes documentées</summary>
-          <p class="subtitle">La qualification aggravée n'est affichée que si un NATINF correspondant est documenté localement.</p>
+      ? `<details class="circumstance-picker" open>
+          <summary>3. Circonstances aggravantes documentées pour cette infraction</summary>
+          <p class="subtitle">Coche uniquement les circonstances établies par les faits. Une qualification aggravée n'est proposée que si une correspondance exacte existe dans le référentiel local.</p>
           <div class="circumstance-list">${resolved.config.circumstances.map((item) =>
-            `<label class="circumstance-option"><input type="checkbox" data-record-circumstance="${escapeHtml(codeOf(result))}" data-circumstance="${escapeHtml(item.id)}" ${checked(item.id)}><span>${escapeHtml(item.label)}</span></label>`
+            `<label class="circumstance-option"><input type="checkbox" data-record-circumstance="${escapeHtml(code)}" data-circumstance="${escapeHtml(item.id)}" ${checked(item.id)}><span>${escapeHtml(item.label)}</span></label>`
           ).join("")}</div>
           ${resolved.warning ? `<p class="aggravation-note" role="status">${escapeHtml(resolved.warning)}</p>` : ""}
+          ${resolved.mapped ? `<div class="aggravation-note">
+            <strong>Qualification aggravée proposée — à vérifier</strong>
+            <p><span class="code">${escapeHtml(codeOf(resolved.record))}</span> ${escapeHtml(resolved.record.libelle)}</p>
+            <button class="history-button" type="button" data-show-aggravated>${showAggravatedQualification ? "Masquer et revenir à l'infraction initiale" : "Afficher cette qualification aggravée"}</button>
+            ${showAggravatedQualification ? `<div class="legal-details">
+              <p><strong>Articles définissant :</strong> ${escapeHtml(resolved.record.texte_incrimination || resolved.record.texte || "Non renseignés dans le fichier open data.")}</p>
+              <p><strong>Articles réprimant :</strong> ${escapeHtml(resolved.record.texte_repression || "Non renseignés dans le fichier open data.")}</p>
+              <p><strong>Peines :</strong> ${escapeHtml(resolved.record.peines || "Non renseignées dans le fichier open data.")}</p>
+            </div>` : ""}
+          </div>` : ""}
         </details>`
       : "";
 
@@ -156,12 +165,12 @@
         <p><strong>Articles réprimant :</strong> ${escapeHtml(repression || "Non renseignés dans le fichier open data.")}</p>
         <p><strong>Peines :</strong> ${escapeHtml(penalties || "Non renseignées dans le fichier open data.")}</p>
       </div>
-      ${circumstanceMarkup}
+      ${circumstanceMarkup || (allowCircumstances ? '<p class="aggravation-note">Aucune circonstance aggravante n’est documentée localement pour cette infraction.</p>' : "")}
     </article>`;
   }
 
   function render() {
-    const hasFilters = Boolean($("category-filter").value || $("nature-filter").value || selectedCircumstances.size);
+    const hasFilters = Boolean($("category-filter").value || $("nature-filter").value);
     const displayItems = !currentQuery() && !hasFilters && !favoritesOnly
       ? []
       : favoritesOnly
@@ -171,34 +180,43 @@
     const filterLabels = [
       $("category-filter").value,
       $("nature-filter").value ? natureLabel($("nature-filter").value) : "",
-      selectedCircumstances.size ? `${selectedCircumstances.size} circonstance(s)` : "",
       favoritesOnly ? "Favoris" : ""
     ].filter(Boolean);
     $("filter-label").textContent = filterLabels.length ? ` · ${filterLabels.join(" · ")}` : "";
     $("reset").classList.toggle("hidden", !currentQuery() && !filterLabels.length);
-    const groupedVariants = new Set();
-    const markup = [];
-    for (const item of displayItems) {
-      if (groupedVariants.has(codeOf(item))) continue;
-      const variants = item.isBase
-        ? displayItems.filter((candidate) => candidate.baseNatinf === codeOf(item) && codeOf(candidate) !== codeOf(item))
-        : [];
-      if (!variants.length) {
-        markup.push(renderCard(item));
-        continue;
-      }
-      variants.forEach((variant) => groupedVariants.add(codeOf(variant)));
-      markup.push(`<div class="result-family">${renderCard(item)}<details class="variant-group"><summary>Variantes associées (${variants.length})</summary>${variants.map(renderCard).join("")}</details></div>`);
+
+    const selector = $("offense-selector");
+    const select = $("offense-select");
+    const canSelect = !favoritesOnly && displayItems.length > 0;
+    selector.classList.toggle("hidden", !canSelect);
+    if (canSelect) {
+      select.innerHTML = '<option value="">Choisir une infraction parmi les résultats…</option>' +
+        displayItems.map((item) => `<option value="${escapeHtml(codeOf(item))}" ${codeOf(item) === selectedRecordCode ? "selected" : ""}>${escapeHtml(codeOf(item))} — ${escapeHtml(item.libelle)}</option>`).join("");
+    } else {
+      select.innerHTML = '<option value="">Choisir une infraction parmi les résultats…</option>';
     }
-    $("results").innerHTML = displayItems.length
-      ? markup.join("")
-      : `<div class="empty">${favoritesOnly ? "Aucun résultat parmi les favoris." : currentQuery() || hasFilters ? "Aucune infraction pertinente trouvée avec ces termes et filtres." : "Saisis des mots-clés ou décris les faits pour afficher des résultats."}</div>`;
+
+    if (favoritesOnly) {
+      $("results").innerHTML = displayItems.length
+        ? displayItems.map((item) => renderCard(item, { allowCircumstances: false })).join("")
+        : '<div class="empty">Aucun résultat parmi les favoris.</div>';
+      return;
+    }
+    const selectedRecord = displayItems.find((item) => codeOf(item) === selectedRecordCode);
+    $("results").innerHTML = selectedRecord
+      ? renderCard(selectedRecord)
+      : displayItems.length
+        ? '<div class="empty">Sélectionne une infraction dans le menu ci-dessus pour consulter sa fiche et ses circonstances aggravantes éventuelles.</div>'
+        : `<div class="empty">${currentQuery() || hasFilters ? "Aucune infraction pertinente trouvée avec ces termes et filtres." : "Saisis des mots-clés ou décris les faits pour afficher des résultats."}</div>`;
   }
 
   function performSearch({ save = false } = {}) {
     const query = currentQuery();
     const response = engine.search(query, selectedFilterValues());
     results = response.results;
+    selectedRecordCode = "";
+    checkedCircumstances.clear();
+    showAggravatedQualification = false;
     favoritesOnly = false;
     $("source").textContent = `ministère de la Justice · ${engine.size.toLocaleString("fr-FR")} NATINF`;
     const messages = [];
@@ -234,14 +252,7 @@
       `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`
     ).join("");
 
-    const availableCircumstances = new Map();
-    Object.values(CIRCUMSTANCES).forEach((config) => {
-      (config.circumstances || config.circonstances || []).forEach((item) => availableCircumstances.set(item.id, item.label));
-    });
-    $("circumstance-filters").innerHTML = [...availableCircumstances]
-      .map(([id, label]) => `<label class="circumstance-option"><input type="checkbox" data-global-circumstance="${escapeHtml(id)}"><span>${escapeHtml(label)}</span></label>`)
-      .join("");
-    $("circumstance-filter").classList.toggle("hidden", availableCircumstances.size === 0);
+
   }
 
   function toggleFavorites() {
@@ -303,25 +314,25 @@
     }
     performSearch();
   });
-  $("circumstance-filters").addEventListener("change", (event) => {
-    const checkbox = event.target.closest("[data-global-circumstance]");
-    if (!checkbox) return;
-    if (checkbox.checked) selectedCircumstances.add(checkbox.dataset.globalCircumstance);
-    else selectedCircumstances.delete(checkbox.dataset.globalCircumstance);
-    performSearch();
-  });
   $("results").addEventListener("change", (event) => {
     const checkbox = event.target.closest("[data-record-circumstance]");
-    if (!checkbox) return;
+    if (!checkbox || checkbox.dataset.recordCircumstance !== selectedRecordCode) return;
     const code = checkbox.dataset.recordCircumstance;
     const selected = checkedCircumstances.get(code) || new Set();
     if (checkbox.checked) selected.add(checkbox.dataset.circumstance);
     else selected.delete(checkbox.dataset.circumstance);
     if (selected.size) checkedCircumstances.set(code, selected);
     else checkedCircumstances.delete(code);
+    showAggravatedQualification = false;
     render();
   });
   $("results").addEventListener("click", (event) => {
+    const qualificationButton = event.target.closest("[data-show-aggravated]");
+    if (qualificationButton) {
+      showAggravatedQualification = !showAggravatedQualification;
+      render();
+      return;
+    }
     const button = event.target.closest("[data-favorite]");
     if (!button) return;
     const code = button.dataset.favorite;
@@ -334,6 +345,12 @@
     storageWrite("natinf-express-favorites", favorites);
     render();
   });
+  $("offense-select").addEventListener("change", () => {
+    selectedRecordCode = $("offense-select").value;
+    checkedCircumstances.clear();
+    showAggravatedQualification = false;
+    render();
+  });
   $("favorites-toggle").addEventListener("click", toggleFavorites);
   $("reset").addEventListener("click", () => {
     $("query").value = "";
@@ -341,9 +358,9 @@
     $("category-filter").value = "";
     $("nature-filter").value = "";
     $("clear").classList.add("hidden");
-    selectedCircumstances.clear();
+    selectedRecordCode = "";
     checkedCircumstances.clear();
-    document.querySelectorAll("[data-global-circumstance]").forEach((checkbox) => { checkbox.checked = false; });
+    showAggravatedQualification = false;
     favoritesOnly = false;
     $("favorites-toggle").textContent = "☆";
     $("favorites-toggle").setAttribute("aria-label", "Afficher les favoris");
