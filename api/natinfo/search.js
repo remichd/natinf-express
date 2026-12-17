@@ -30,6 +30,9 @@ module.exports = async function handler(req, res) {
     return res.send(body);
   } catch (error) {
     console.error("NATINFo upstream request failed:", error);
-    return res.status(502).json({ error: "NATINFo search service is unavailable" });
+    const message = error.name === "TimeoutError"
+      ? "NATINFo n'a pas répondu dans le délai de 10 secondes."
+      : "Impossible de joindre le service NATINFo depuis le proxy.";
+    return res.status(502).json({ error: message });
   }
 };

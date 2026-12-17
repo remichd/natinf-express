@@ -206,12 +206,14 @@
       $("source").textContent = "recherche…";
       try {
         const response = await fetch(`${API}?q=${encodeURIComponent(query)}&limit=50`, {signal: AbortSignal.timeout(8000)});
+        const responseText = await response.text();
+        let data;
+        try { data = responseText ? JSON.parse(responseText) : {}; } catch { data = {}; }
         if (!response.ok) {
-          const error = new Error(`HTTP ${response.status}`);
+          const error = new Error(data.error || `HTTP ${response.status}`);
           error.status = response.status;
           throw error;
         }
-        const data = await response.json();
         if (id !== requestId) return;
         const rows = Array.isArray(data) ? data : data.results || data.data || data.items || [];
         results = rows.map(normalizeApiItem);
@@ -221,10 +223,11 @@
         if (id !== requestId) return;
         console.warn("Recherche NATINFo indisponible, utilisation de l'échantillon local.", error);
         results = localSearch(query);
-        $("source").textContent = "échantillon hors ligne";
-        $("offline-notice").textContent = error.status === 404
-          ? `L’adresse de recherche NATINFo configurée répond 404. Résultats limités à l’échantillon local (${DATA.length} infractions).`
-          : "Le service NATINFo est inaccessible (réseau ou CORS). Résultats limités à l’échantillon local.";
+        const reason = error.name === "TimeoutError"
+          ? "La requête a expiré."
+          : error.message || "Erreur réseau inconnue.";
+        $("source").textContent = `échantillon hors ligne · ${error.status ? `HTTP ${error.status}` : reason}`;
+        $("offline-notice").textContent = `Recherche NATINFo indisponible : ${reason} Résultats limités à l'échantillon local (${DATA.length} infractions).`;
         $("offline-notice").classList.remove("hidden");
       }
       render();
@@ -260,8 +263,12 @@
         results = Array.isArray(data.results) ? data.results.map(normalizeApiItem) : [];
         favoritesOnly = false;
         messageElement.textContent = data.queries?.length
-          ? `Mots-clés recherchés : ${data.queries.join(" · ")}${data.partial ? " (certaines requêtes NATINFo n'ont pas répondu à temps)" : ""}${data.rerankFallback ? " (tri lexical de secours : reclassement IA indisponible)" : ""}`
+          ? `Mots-clés recherchés : ${data.queries.join(" · ")}${data.partial ? " (certaines requêtes NATINFo n'ont pas répondu à temps)" : ""}`
           : "Aucune piste de recherche générée.";
+        if (data.rerankFallback) {
+          errorElement.textContent = `Reclassement IA indisponible; résultats triés par mots-clés. Cause : ${data.rerankError || "erreur inconnue."}`;
+          errorElement.classList.remove("hidden");
+        }
         render();
       } catch (error) {
         errorElement.textContent = error.message || "L’analyse IA est indisponible.";

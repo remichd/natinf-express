@@ -2,7 +2,16 @@ const NATINFO_SEARCH_URL = "https://natinfo.app/api/natinfs/search/";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3-flash-preview";
 const MAX_QUERIES = 5;
 const MAX_CANDIDATES = 40;
+const MAX_RERANK_CANDIDATES = 20;
 const MAX_RESULTS = 8;
+
+function sanitizeErrorMessage(value) {
+  return String(value || "")
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[redacted]")
+    .replace(/[\r\n\t]+/g, " ")
+    .trim()
+    .slice(0, 240);
+}
 
 async function callGemini(payload, apiKey) {
   const url = new URL(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`);
@@ -16,15 +25,27 @@ async function callGemini(payload, apiKey) {
   });
 
   if (!response.ok) {
-    const error = new Error(`Gemini HTTP ${response.status}`);
+    let message = "";
+    try {
+      const body = await response.json();
+      message = body.error?.message || "";
+    } catch {}
+    const error = new Error(sanitizeErrorMessage(message) || `Gemini a répondu HTTP ${response.status}`);
     error.status = response.status;
     throw error;
   }
 
   const result = await response.json();
-  const text = result.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("");
+  const text = result.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("")
+    .replace(/^\s*```(?:json)?\s*/i, "")
+    .replace(/\s*```\s*$/, "")
+    .trim();
   if (!text) throw new Error("Gemini returned an empty response");
-  return JSON.parse(text);
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new Error(`Réponse JSON Gemini invalide : ${sanitizeErrorMessage(error.message)}`);
+  }
 }
 
 async function geminiSearchQueries(facts, apiKey) {
@@ -144,7 +165,7 @@ function collectCandidates(queryResults) {
 }
 
 async function geminiRerank(facts, candidates, apiKey) {
-  const compactCandidates = candidates.map((candidate) => ({
+  const compactCandidates = candidates.slice(0, MAX_RERANK_CANDIDATES).map((candidate) => ({
     code: getCandidateCode(candidate),
     nature: String(candidate.nature_infraction || candidate.nature_code || candidate.nature || "").slice(0, 120),
     libelle: String(candidate.qualification_infraction || candidate.libelle || candidate.titre || "").slice(0, 300)
@@ -208,6 +229,10 @@ async function geminiRerank(facts, candidates, apiKey) {
   return selected;
 }
 
+function delay(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
 function lexicalFallback(candidates) {
   return candidates.slice(0, MAX_RESULTS).map((candidate) => ({
     ...candidate,
@@ -266,11 +291,15 @@ module.exports = async function handler(req, res) {
     upstream = "Gemini reranking";
     let results;
     let rerankFallback = false;
+    let rerankError = "";
     try {
+      await delay(800);
       results = await geminiRerank(facts.trim(), candidates, apiKey);
     } catch (error) {
       rerankFallback = true;
-      console.error("NATINFo facts reranking failed:", error.status || error.name || "upstream error");
+      rerankError = sanitizeErrorMessage(error.message) || "Erreur inconnue pendant le reclassement Gemini.";
+      if (error.status) rerankError = `HTTP ${error.status} — ${rerankError}`;
+      console.error("NATINFo facts reranking failed:", rerankError);
       results = lexicalFallback(candidates);
     }
 
@@ -278,7 +307,8 @@ module.exports = async function handler(req, res) {
       queries: successfulQueries.map(({ query }) => query),
       results,
       partial: failedQueries.length > 0,
-      rerankFallback
+      rerankFallback,
+      rerankError
     });
   } catch (error) {
     const status = error.status || 0;
