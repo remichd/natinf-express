@@ -124,11 +124,14 @@
       [...mapping.circumstances].sort().join("|") === selected.join("|")
     );
     if (exact) {
-      const mappedRecord = records.find((item) => String(item.natinf) === String(exact.natinf)) || {
-        ...record,
-        natinf: String(exact.natinf),
-        libelle: exact.libelle || record.libelle
-      };
+      const mappedRecord = records.find((item) => String(item.natinf) === String(exact.natinf));
+      if (!mappedRecord) {
+        return {
+          record,
+          mapped: false,
+          warning: `Le NATINF cible ${exact.natinf} du mapping d'aggravation est absent des données locales; le NATINF de base ${record.natinf} est conservé.`
+        };
+      }
       return { record: mappedRecord, mapped: true, warning: "" };
     }
 
