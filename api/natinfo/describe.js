@@ -85,12 +85,26 @@ module.exports = async function handler(req, res) {
     const queries = [...new Set((Array.isArray(response.queries) ? response.queries : [])
       .filter((query) => typeof query === "string")
       .map((query) => query.trim())
-      .filter((query) => query.length > 1 && query.length <= 100))].slice(0, 4);
+      .filter((query) => query.length > 1 && query.length <= 100))].slice(0, 2);
 
     if (queries.length === 0) return res.status(200).json({ queries: [], results: [] });
 
     upstream = "NATINFo";
-    const queryResults = await Promise.all(queries.map(searchNatinf));
+    const settledQueries = await Promise.allSettled(queries.map(searchNatinf));
+    const successfulQueries = [];
+    const queryResults = [];
+    const failedQueries = [];
+    settledQueries.forEach((result, index) => {
+      if (result.status === "fulfilled") {
+        successfulQueries.push(queries[index]);
+        queryResults.push(result.value);
+      } else {
+        failedQueries.push(result.reason);
+        console.error("NATINFo query failed:", result.reason.status || result.reason.name || "upstream error");
+      }
+    });
+    if (successfulQueries.length === 0) throw failedQueries[0];
+
     const candidates = new Map();
     queryResults.forEach((rows, queryIndex) => {
       rows.forEach((row, rank) => {
@@ -101,7 +115,7 @@ module.exports = async function handler(req, res) {
           matched_queries: [],
           relevance: 0
         };
-        candidate.matched_queries.push(queries[queryIndex]);
+        candidate.matched_queries.push(successfulQueries[queryIndex]);
         candidate.relevance += Math.max(1, 12 - rank);
         candidates.set(natinf, candidate);
       });
@@ -115,7 +129,7 @@ module.exports = async function handler(req, res) {
         justification: `Retenue via les termes : ${matched_queries.join(", ")}. À vérifier au regard des faits précis.`
       }));
 
-    return res.status(200).json({ queries, results });
+    return res.status(200).json({ queries: successfulQueries, results, partial: failedQueries.length > 0 });
   } catch (error) {
     const status = error.status || 0;
     console.error("NATINFo facts search failed:", upstream, status || error.name || "upstream error");

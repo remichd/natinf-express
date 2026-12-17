@@ -259,7 +259,9 @@
         if (!response.ok) throw new Error(data.error || `Erreur HTTP ${response.status}`);
         results = Array.isArray(data.results) ? data.results.map(normalizeApiItem) : [];
         favoritesOnly = false;
-        messageElement.textContent = data.queries?.length ? `Mots-clés recherchés : ${data.queries.join(" · ")}` : "Aucune piste de recherche générée.";
+        messageElement.textContent = data.queries?.length
+          ? `Mots-clés recherchés : ${data.queries.join(" · ")}${data.partial ? " (certaines requêtes NATINFo n'ont pas répondu à temps)" : ""}`
+          : "Aucune piste de recherche générée.";
         render();
       } catch (error) {
         errorElement.textContent = error.message || "L’analyse IA est indisponible.";
