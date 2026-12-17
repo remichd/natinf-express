@@ -588,6 +588,7 @@
           const score = (exactCode ? 10000 : 0) +
             (articleMatch ? 1400 : 0) +
             matchedGroups.reduce((sum, item) => sum + item.match.score * 24, 0) +
+            (matchedGroups.some(({ match }) => match.matched.some((item) => item.field === "keyword" || item.field === "synonym")) ? 24 : 0) +
             coverage * 34 +
             (orderedPrefixMatch ? 260 - prefixGap * 150 : 0) +
             (exactPhraseMatch ? 35 : 0) +
