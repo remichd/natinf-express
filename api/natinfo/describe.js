@@ -79,6 +79,7 @@ module.exports = async function handler(req, res) {
     return res.status(503).json({ error: "Ajoute GEMINI_API_KEY dans les variables d’environnement Vercel pour activer l’analyse." });
   }
 
+  let upstream = "Gemini";
   try {
     const response = await geminiSearchQueries(facts.trim(), apiKey);
     const queries = [...new Set((Array.isArray(response.queries) ? response.queries : [])
@@ -88,6 +89,7 @@ module.exports = async function handler(req, res) {
 
     if (queries.length === 0) return res.status(200).json({ queries: [], results: [] });
 
+    upstream = "NATINFo";
     const queryResults = await Promise.all(queries.map(searchNatinf));
     const candidates = new Map();
     queryResults.forEach((rows, queryIndex) => {
@@ -115,7 +117,10 @@ module.exports = async function handler(req, res) {
 
     return res.status(200).json({ queries, results });
   } catch (error) {
-    console.error("NATINFo facts search failed:", error.status || "upstream error");
-    return res.status(502).json({ error: "L’analyse IA ou la recherche NATINFo est temporairement indisponible." });
+    const status = error.status || 0;
+    console.error("NATINFo facts search failed:", upstream, status || error.name || "upstream error");
+    return res.status(502).json({
+      error: `${upstream} est temporairement indisponible${status ? ` (HTTP ${status})` : ""}.`
+    });
   }
 };
