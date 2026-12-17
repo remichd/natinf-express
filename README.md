@@ -2,9 +2,20 @@
 
 Application web mobile de recherche d'infractions NATINF, installable sur iOS et Android. La recherche interroge NATINFo en direct et conserve un échantillon local consultable hors ligne. Les favoris et le thème sont enregistrés sur l'appareil.
 
-## Mise en ligne
+## Recherche en direct avec Vercel
 
-Dans les paramètres du dépôt, ouvrez **Pages → Build and deployment**, choisissez **Deploy from a branch**, puis sélectionnez la branche `main` et le dossier `/ (root)`. Une fois la publication terminée, ouvrez l'URL affichée dans les paramètres Pages.
+GitHub Pages ne peut pas appeler directement l'API NATINFo depuis le navigateur, car l'API n'autorise pas les appels CORS depuis `github.io`. Le dossier `api/` contient un proxy Vercel : il appelle NATINFo côté serveur, puis renvoie les résultats à l'application sur la même origine.
+
+1. Crée un compte gratuit sur Vercel et choisis **Continue with GitHub**.
+2. Dans Vercel, sélectionne **Add New → Project**, puis **Import** le dépôt `remichd/natinf-express`.
+3. Garde le preset **Other** et les réglages par défaut, puis clique **Deploy**.
+4. Ouvre l'adresse `*.vercel.app` fournie par Vercel. C'est cette adresse qu'il faut utiliser sur le téléphone pour bénéficier de la recherche en direct.
+
+Vercel redéploiera automatiquement le site à chaque mise à jour de `main`. Aucun secret ni clé NATINFo n'est requis pour cette recherche publique.
+
+## Mise en ligne sur GitHub Pages
+
+GitHub Pages peut toujours servir l'application statique : dans les paramètres du dépôt, ouvrez **Pages → Build and deployment**, choisissez **Deploy from a branch**, puis sélectionnez la branche `main` et le dossier `/ (root)`. La recherche en direct nécessite cependant la version Vercel ci-dessus.
 
 ## Installation sur smartphone
 
