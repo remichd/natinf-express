@@ -13,16 +13,16 @@ GitHub Pages ne peut pas appeler directement l'API NATINFo depuis le navigateur,
 
 Vercel redéploiera automatiquement le site à chaque mise à jour de `main`. La recherche NATINFo simple ne demande aucune clé.
 
-### Activer « Décrire les faits » avec Gemini
+### Activer « Décrire les faits » avec Gemini et Mistral
 
 1. Crée une clé Gemini dans [Google AI Studio](https://aistudio.google.com/apikey).
 2. Dans Vercel, ouvre le projet, puis **Settings → Environment Variables**.
-3. Ajoute `GEMINI_API_KEY` avec la clé, coche **Production**, puis enregistre.
+3. Ajoute `GEMINI_API_KEY` et `MISTRAL_API_KEY` avec leurs clés, coche **Production**, puis enregistre. Gemini est utilisé en premier; Mistral prend le relais si Gemini échoue (dont quota épuisé / HTTP 429). Tu peux aussi configurer seulement `MISTRAL_API_KEY` pour utiliser Mistral sans Gemini.
 4. Dans **Deployments**, redéploie le dernier déploiement.
 
-Le modèle par défaut est `gemini-3-flash-preview`. `GEMINI_MODEL` peut le remplacer si nécessaire. L'analyse produit des mots-clés courts, collecte et dédoublonne les fiches NATINFo, puis demande à Gemini de les reclasser selon les faits. Si le reclassement échoue, l'application conserve un classement lexical de secours. L'ensemble du traitement peut prendre plus longtemps qu'une fonction serverless standard; le dépôt configure une durée maximale Vercel de 60 secondes.
+Le modèle Gemini par défaut est `gemini-3-flash-preview` (`GEMINI_MODEL` peut le remplacer); le modèle Mistral est `mistral-small-latest`. L'analyse produit des mots-clés courts, collecte et dédoublonne les fiches NATINFo, puis reclasse les fiches selon les faits. Le fournisseur actif est conservé pendant toute la requête pour éviter de retenter Gemini après un échec. Si les deux fournisseurs échouent pendant le reclassement, l'application conserve un classement lexical de secours. L'ensemble du traitement peut prendre plus longtemps qu'une fonction serverless standard; le dépôt configure une durée maximale Vercel de 60 secondes.
 
-Ne mets jamais la clé dans le code ni dans GitHub. Les faits saisis et les fiches candidates compactes sont envoyés à Google Gemini pour générer des mots-clés puis reclasser les résultats. NATINFo fournit les fiches candidates. Les résultats restent des pistes à vérifier, pas un avis juridique.
+Ne mets jamais les clés dans le code ni dans GitHub. Les faits saisis et les fiches candidates compactes sont envoyés au fournisseur IA actif pour générer des mots-clés puis reclasser les résultats. NATINFo fournit les fiches candidates. Les résultats restent des pistes à vérifier, pas un avis juridique.
 
 ### Recherche IA de secours
 
@@ -45,4 +45,4 @@ GitHub Pages peut toujours servir l'application statique : dans les paramètres 
 
 L'installation nécessite le site publié en HTTPS. Les fichiers PWA (`manifest.webmanifest`, `sw.js` et les icônes PNG) sont servis depuis la racine du site, ce qui convient à ce projet HTML statique sur Vercel. Après une première visite, l'interface et l'échantillon embarqué restent accessibles hors ligne; les recherches en direct nécessitent une connexion.
 
-Les données locales sont un échantillon indicatif et ne remplacent pas la consultation des textes officiels. La description des faits utilise Gemini et NATINFo pour retrouver et classer des fiches candidates.
+Les données locales sont un échantillon indicatif et ne remplacent pas la consultation des textes officiels. La description des faits utilise Gemini avec relais Mistral, ainsi que NATINFo, pour retrouver et classer des fiches candidates.

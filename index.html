@@ -107,10 +107,10 @@
       <label class="subtitle" for="facts">Décris les faits, sans données personnelles inutiles</label>
       <textarea id="facts" class="facts-input" rows="4" maxlength="2000" placeholder="Ex. Un conducteur grille un feu rouge en tenant son téléphone."></textarea>
       <button id="analyze" class="primary" type="button">Analyser avec l'IA</button>
-      <p class="notice">La description sera envoyée à Google Gemini pour suggérer des mots-clés, puis les résultats seront recherchés dans NATINFo. Les pistes sont indicatives : vérifie les textes officiels.</p>
+      <p class="notice">La description est envoyée à Gemini, avec Mistral en relais si Gemini est indisponible, puis les résultats sont recherchés dans NATINFo. Les pistes sont indicatives : vérifie les textes officiels.</p>
       <button id="ai-search" class="primary hidden" type="button">Recherche IA</button>
       <p id="ai-search-offline" class="subtitle hidden" role="status">La recherche IA de secours nécessite une connexion Internet.</p>
-      <p class="subtitle">La recherche IA de secours accepte 500 caractères maximum et transmet la description et une sélection de l'échantillon local à Groq ou Mistral.</p>
+      <p class="subtitle">La recherche IA de secours accepte 500 caractères maximum et transmet la description et une sélection de l'échantillon local à Mistral.</p>
       <p id="describe-message" class="subtitle" role="status"></p>
       <p id="describe-error" class="notice hidden" role="alert"></p>
     </section>
@@ -406,7 +406,7 @@
       favoritesOnly = false;
       aiSearchActive = false;
       results = [];
-      messageElement.textContent = "Gemini analyse la description et recherche des fiches dans NATINFo…";
+      messageElement.textContent = "Analyse IA et recherche de fiches dans NATINFo…";
       render();
       try {
         const response = await fetch("/api/natinfo/describe", {
@@ -421,6 +421,11 @@
         messageElement.textContent = data.queries?.length
           ? `Mots-clés recherchés : ${data.queries.join(" · ")}${data.partial ? " (certaines requêtes NATINFo n'ont pas répondu à temps)" : ""}`
           : "Aucune piste de recherche générée.";
+        if (data.aiFallback) {
+          messageElement.textContent += ` Gemini indisponible${data.aiFallbackReason ? ` (${data.aiFallbackReason})` : ""} : Mistral a pris le relais.`;
+        } else if (data.provider === "Mistral") {
+          messageElement.textContent += " Analyse effectuée par Mistral.";
+        }
         if (data.rerankFallback) {
           errorElement.textContent = `Reclassement IA indisponible; résultats triés par mots-clés. Cause : ${data.rerankError || "erreur inconnue."}`;
           errorElement.classList.remove("hidden");
