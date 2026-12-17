@@ -152,9 +152,15 @@
       {natinf:"29455",libelle:"Port sans motif légitime d'une arme de catégorie D",categorie:"Armes",nature:"Délit",texte:"L.317-8 du Code de la sécurité intérieure",points:0}
     ];
     const CATEGORIES = [
-      ["Circulation routière","circulation"],["Stupéfiants","stupéfiants"],["Alcoolémie","alcool"],
-      ["Violences","violences"],["Vol / Atteinte aux biens","vol"],["Stationnement","stationnement"],
-      ["Armes","arme"],["Outrage / Rébellion","outrage"],["Bruit / Nuisances","tapage"]
+      ["Circulation routière","circulation",["circulation","routier","routière","conduite","vitesse","permis","feu rouge","sens interdit","ceinture"]],
+      ["Stupéfiants","stupéfiants",["stupéfiant","cannabis","drogue","stupéfiants"]],
+      ["Alcoolémie","alcool",["alcool","alcoolémie","ivresse"]],
+      ["Violences","violences",["violence","violences","agression","coups","blessure","rixe"]],
+      ["Vol / Atteinte aux biens","vol",["vol","voler","dégradation","destruction","recel","escroquerie","fraude"]],
+      ["Stationnement","stationnement",["stationnement","stationner","stationné","stationnée","parking"]],
+      ["Armes","arme",["arme","armes","arme blanche"]],
+      ["Outrage / Rébellion","outrage",["outrage","rébellion","rebellion","obtempérer"]],
+      ["Bruit / Nuisances","tapage",["tapage","bruit","nuisance sonore"]]
     ];
     const $ = (id) => document.getElementById(id);
     const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
@@ -174,6 +180,16 @@
       const words = norm(query).trim().split(/\s+/).filter(Boolean);
       return DATA.filter((item) => words.every((word) => norm(Object.values(item).join(" ")).includes(word)));
     };
+    function matchesSelectedCategory(item) {
+      if (!selectedCategory) return true;
+      const category = CATEGORIES.find(([label]) => label === selectedCategory);
+      if (!category) return true;
+      const [label, , terms] = category;
+      const assignedCategories = norm(item.categorie).split(/\s*[·,]\s*/);
+      if (assignedCategories.some((value) => value === norm(label))) return true;
+      const searchableText = norm([item.categorie, item.libelle, item.nature].join(" "));
+      return terms.some((term) => searchableText.includes(norm(term)));
+    }
     function normalizeApiItem(row) {
       return {
         natinf: row.numero_natinf || row.numero || row.num_natinf || row.natinf || row.code || row.id || "N/A",
@@ -206,7 +222,7 @@
     async function search(query) {
       const id = ++requestId;
       const selectedCategoryQuery = CATEGORIES.find(([label]) => label === selectedCategory)?.[1] || "";
-      const searchQuery = [query.trim(), selectedCategoryQuery].filter(Boolean).join(" ");
+      const searchQuery = query.trim() || selectedCategoryQuery;
       if (!searchQuery) { results = DATA; $("source").textContent = "échantillon hors ligne"; $("offline-notice").classList.add("hidden"); render(); return; }
       $("source").textContent = "recherche…";
       try {
@@ -221,13 +237,13 @@
         }
         if (id !== requestId) return;
         const rows = Array.isArray(data) ? data : data.results || data.data || data.items || [];
-        results = rows.map(normalizeApiItem);
+        results = rows.map(normalizeApiItem).filter(matchesSelectedCategory);
         $("source").textContent = "NATINFo en direct";
         $("offline-notice").classList.add("hidden");
       } catch (error) {
         if (id !== requestId) return;
         console.warn("Recherche NATINFo indisponible, utilisation de l'échantillon local.", error);
-        results = localSearch(searchQuery);
+        results = localSearch(searchQuery).filter(matchesSelectedCategory);
         const reason = error.name === "TimeoutError"
           ? "La requête a expiré."
           : error.message || "Erreur réseau inconnue.";
