@@ -84,7 +84,7 @@
         <button class="tab" data-tab="describe" type="button">Décrire les faits</button>
       </nav>
     </header>
-    <p id="offline-notice" class="notice hidden" role="status">API indisponible : les recherches utilisent l'échantillon embarqué. Connectez-vous pour consulter NATINFo en direct.</p>
+    <p id="offline-notice" class="notice hidden" role="status">La recherche NATINFo en direct est indisponible. Les résultats sont limités à l'échantillon local; vérifiez les textes officiels.</p>
     <section id="keyword-panel">
       <div class="search">
         <input id="query" type="search" autocomplete="off" placeholder="Ex. feu rouge, téléphone, 7534…">
@@ -114,7 +114,7 @@
   </div>
   <script>
     "use strict";
-    const API = "https://natinfo.app/api/natinfo/search/";
+    const API = "https://natinfo.app/api/natinfs/search/";
     const DATA = [
       {natinf:"7534",libelle:"Inobservation par conducteur de véhicule de l'arrêt imposé par un feu rouge",categorie:"Circulation routière",nature:"C4",texte:"R.412-30 du Code de la route",points:4},
       {natinf:"26896",libelle:"Usage d'un téléphone tenu en main par le conducteur d'un véhicule en circulation",categorie:"Circulation routière",nature:"C4",texte:"R.412-6-1 du Code de la route",points:3},
@@ -197,16 +197,20 @@
       if (!query.trim()) { results = DATA; $("source").textContent = "échantillon hors ligne"; $("offline-notice").classList.add("hidden"); render(); return; }
       $("source").textContent = "recherche…";
       try {
-        const response = await fetch(`${API}?q=${encodeURIComponent(query)}`, {signal: AbortSignal.timeout(8000)});
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const response = await fetch(`${API}?q=${encodeURIComponent(query)}&limit=50`, {signal: AbortSignal.timeout(8000)});
+        if (!response.ok) {
+          const error = new Error(`HTTP ${response.status}`);
+          error.status = response.status;
+          throw error;
+        }
         const data = await response.json();
         if (id !== requestId) return;
         const rows = Array.isArray(data) ? data : data.results || data.data || data.items || [];
         results = rows.map((row) => ({
-          natinf: row.numero || row.num_natinf || row.natinf || row.code || row.id || "N/A",
-          libelle: row.libelle || row.qualification || row.titre || row.designation || "Qualification non renseignée",
-          nature: row.nature || row.nature_infraction || row.classe || row.type || "Infraction",
-          categorie: row.categorie || row.theme || "",
+          natinf: row.numero_natinf || row.numero || row.num_natinf || row.natinf || row.code || row.id || "N/A",
+          libelle: row.qualification_infraction || row.libelle || row.qualification || row.titre || row.designation || "Qualification non renseignée",
+          nature: row.nature_infraction || row.nature_code || row.nature || row.classe || row.type || "Infraction",
+          categorie: Array.isArray(row.categories) ? row.categories.map((category) => typeof category === "string" ? category : category.label || category.nom || category.name || "").filter(Boolean).join(" · ") : row.categorie || row.theme || "",
           texte: [row.definie_par || row.texte_definissant || "", row.reprimee_par || row.texte_reprimant || ""].filter(Boolean).join(" · ") || row.texte || row.article || "",
           points: row.points || 0
         }));
@@ -217,6 +221,9 @@
         console.warn("Recherche NATINFo indisponible, utilisation de l'échantillon local.", error);
         results = localSearch(query);
         $("source").textContent = "échantillon hors ligne";
+        $("offline-notice").textContent = error.status === 404
+          ? `L’adresse de recherche NATINFo configurée répond 404. Résultats limités à l’échantillon local (${DATA.length} infractions).`
+          : "Le service NATINFo est inaccessible (réseau ou CORS). Résultats limités à l’échantillon local.";
         $("offline-notice").classList.remove("hidden");
       }
       render();
